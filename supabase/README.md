@@ -11,6 +11,7 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 3 | `migrations/20261110000003_funcoes.sql` | busca, pesquisa + fila, temperatura, estatísticas, revisão |
 | 4 | `migrations/20261110000004_catalogo.sql` | 5 grupos, configurações, 102 indicadores |
 | 5 | `migrations/20261110000005_carga_ibge.sql` | função `carregar_ibge()` |
+| 6 | `migrations/20261117000006_site_banco.sql` | parâmetros do questionário (leitura pública) e `buscar_municipios` com filtro por UF |
 
 ## Depois das migrations
 

@@ -23,15 +23,15 @@
         </div>
         <div class="space-y-3">
             <div>
-                <label class="block text-xs font-bold text-slate-600 mb-1">Usuário</label>
-                <input id="loginUser" type="text" placeholder="admin" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <label class="block text-xs font-bold text-slate-600 mb-1">E-mail</label>
+                <input id="loginUser" type="email" autocomplete="username" placeholder="admin@exemplo.com" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') document.getElementById('loginPass').focus()">
             </div>
             <div>
                 <label class="block text-xs font-bold text-slate-600 mb-1">Senha</label>
-                <input id="loginPass" type="password" placeholder="••••••••" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') fazerLogin()">
+                <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') fazerLogin()">
             </div>
-            <div id="loginError" class="hidden text-red-500 text-xs font-bold text-center bg-red-50 rounded-lg p-2">Usuário ou senha incorretos.</div>
-            <button onclick="fazerLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-lg text-sm transition cursor-pointer">
+            <div id="loginError" class="hidden text-red-500 text-xs font-bold text-center bg-red-50 rounded-lg p-2">E-mail ou senha incorretos.</div>
+            <button id="btnLogin" onclick="fazerLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-lg text-sm transition cursor-pointer">
                 <i class="fa-solid fa-right-to-bracket mr-2"></i>Entrar
             </button>
             <button onclick="fecharLogin()" class="w-full text-slate-400 hover:text-slate-600 text-xs py-1 transition cursor-pointer">Cancelar</button>
@@ -48,9 +48,14 @@
         <div class="flex items-center gap-2">
             <span class="text-white/70 text-xs font-bold uppercase tracking-widest">Painel Administrativo</span>
         </div>
-        <button onclick="fecharAdmin()" class="text-white text-xs font-bold px-4 py-2 rounded-lg transition cursor-pointer flex items-center gap-2" style="background:rgba(255,255,255,0.12)">
-            <i class="fa-solid fa-arrow-left"></i> Voltar ao Site
-        </button>
+        <div class="flex items-center gap-2">
+            <button onclick="fecharAdmin()" class="text-white text-xs font-bold px-4 py-2 rounded-lg transition cursor-pointer flex items-center gap-2" style="background:rgba(255,255,255,0.12)">
+                <i class="fa-solid fa-arrow-left"></i> Voltar ao Site
+            </button>
+            <button onclick="sairAdmin()" class="text-white text-xs font-bold px-4 py-2 rounded-lg transition cursor-pointer flex items-center gap-2" style="background:rgba(255,255,255,0.12)">
+                <i class="fa-solid fa-right-from-bracket"></i> Sair
+            </button>
+        </div>
     </div>
 
     <!-- Admin Tabs -->
@@ -196,26 +201,17 @@
                         <i class="fa-solid fa-robot text-indigo-500"></i> Atualizar Dados das Cidades via IA
                     </h3>
                     <p class="text-xs text-slate-500 mb-5 leading-relaxed">
-                        Ao clicar no botão abaixo, o sistema vai acionar a Claude API para buscar as informações atualizadas de todas as cidades cadastradas na plataforma (habitantes, custos, indicadores, etc.) e salvar no banco de dados.<br>
-                        <span class="font-bold text-amber-600 mt-2 block">⚠️ Use com moderação — cada atualização consome créditos da API Claude. Recomendado: 1x por mês.</span>
+                        A IA coleta os indicadores das cidades e grava no banco: na hora, quando alguém pesquisa uma cidade sem dados, e na rotina agendada para as cidades ativas e mornas. Cada execução aparece no histórico abaixo, com campos alterados e custo.<br>
+                        <span class="font-bold text-amber-600 mt-2 block">⚠️ A coleta com IA e o botão "Rodar agora" serão ligados na próxima etapa.</span>
                     </p>
                     <div class="bg-slate-50 rounded-xl p-4 mb-5 text-xs space-y-1 border border-slate-200">
-                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Cidades cadastradas:</span><span class="font-black text-slate-900">5 cidades</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Indicadores por cidade:</span><span class="font-black text-slate-900">~85 campos</span></div>
-                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Custo estimado por atualização:</span><span class="font-black text-amber-600">~$0,15 USD</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Cidades cadastradas:</span><span id="iaQtdCidades" class="font-black text-slate-900">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Indicadores coletados por IA:</span><span id="iaQtdIndicadores" class="font-black text-slate-900">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Custo de IA (últimos 30 dias):</span><span id="iaCusto30" class="font-black text-amber-600">—</span></div>
                     </div>
-                    <button id="btnAtualizarIA" onclick="executarAtualizacaoIA()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-black py-3 rounded-xl transition cursor-pointer flex items-center justify-center gap-3 text-sm shadow-md">
-                        <i class="fa-solid fa-satellite-dish"></i> Solicitar Atualização Completa via IA
+                    <button id="btnAtualizarIA" disabled class="w-full bg-slate-400 text-white font-black py-3 rounded-xl flex items-center justify-center gap-3 text-sm shadow-md cursor-not-allowed">
+                        <i class="fa-solid fa-satellite-dish"></i> Rodar Coleta Agora (em breve)
                     </button>
-                    <div id="iaProgressBar" class="hidden mt-4">
-                        <div class="flex justify-between text-xs text-slate-500 mb-1">
-                            <span id="iaProgressLabel">Iniciando...</span>
-                            <span id="iaProgressPct">0%</span>
-                        </div>
-                        <div class="h-2 bg-slate-200 rounded-full overflow-hidden">
-                            <div id="iaProgressFill" class="h-full bg-indigo-500 rounded-full transition-all duration-500" style="width:0%"></div>
-                        </div>
-                    </div>
                 </div>
                 <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
                     <h4 class="font-black text-slate-900 text-sm mb-3 flex items-center gap-2">
@@ -228,7 +224,6 @@
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
                     <h4 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-list-check text-indigo-500"></i> Histórico de Atualizações</h4>
-                    <button onclick="limparHistoricoIA()" class="text-xs text-slate-400 hover:text-red-500 transition cursor-pointer">Limpar</button>
                 </div>
                 <div id="historicoIA" class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
                     <div class="p-5 text-xs text-slate-400 text-center italic">Nenhum registro ainda.</div>
@@ -365,23 +360,23 @@
             </div>
             <div class="flex items-center gap-1.5">
                 <span class="text-white/60">Cidade A:</span>
-                <select id="selCidadeA" onchange="inicializarTabelaMestre()" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
-                    <option value="ju" selected>Jundiaí / SP</option>
-                    <option value="ca">Campinas / SP</option>
-                    <option value="so">Sorocaba / SP</option>
-                    <option value="rp">São José do Rio Preto / SP</option>
-                    <option value="rb">Ribeirão Preto / SP</option>
+                <select id="selUfA" disabled onchange="aoMudarUF('A')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <option value="">UF</option>
                 </select>
+                <div class="relative">
+                    <input id="inpCidadeA" type="text" disabled autocomplete="off" spellcheck="false" placeholder="Digite a cidade…" oninput="aoDigitarCidade('A')" onfocus="aoFocarCidade('A')" onblur="aoSairCidade('A')" onkeydown="aoTeclaCidade(event,'A')" class="font-bold p-1 rounded border text-white placeholder-white/40 w-52" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <ul id="sugCidadeA" class="hidden absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-[60] text-xs text-left"></ul>
+                </div>
             </div>
             <div id="boxCidadeB" class="flex items-center gap-1.5 hidden">
                 <span class="text-white/60">Cidade B:</span>
-                <select id="selCidadeB" onchange="inicializarTabelaMestre()" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
-                    <option value="rp" selected>São José do Rio Preto / SP</option>
-                    <option value="rb">Ribeirão Preto / SP</option>
-                    <option value="so">Sorocaba / SP</option>
-                    <option value="ca">Campinas / SP</option>
-                    <option value="ju">Jundiaí / SP</option>
+                <select id="selUfB" disabled onchange="aoMudarUF('B')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <option value="">UF</option>
                 </select>
+                <div class="relative">
+                    <input id="inpCidadeB" type="text" disabled autocomplete="off" spellcheck="false" placeholder="Digite a cidade…" oninput="aoDigitarCidade('B')" onfocus="aoFocarCidade('B')" onblur="aoSairCidade('B')" onkeydown="aoTeclaCidade(event,'B')" class="font-bold p-1 rounded border text-white placeholder-white/40 w-52" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <ul id="sugCidadeB" class="hidden absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-[60] text-xs text-left"></ul>
+                </div>
             </div>
         </div>
 
@@ -578,8 +573,8 @@
                         <th class="p-3 pl-6 w-1/5">Sub-Agrupador</th>
                         <th class="p-3 w-2/5">Indicador de Campo Oficial</th>
                         <th class="p-3 text-center w-1/12">Unid.</th>
-                        <th id="lblHeaderA" class="p-3 text-right text-slate-900 font-black w-1/6">Jundiaí / SP</th>
-                        <th id="lblHeaderB" class="p-3 text-right text-slate-900 font-black w-1/6 colCidadeB">São José do Rio Preto / SP</th>
+                        <th id="lblHeaderA" class="p-3 text-right text-slate-900 font-black w-1/6">Cidade A</th>
+                        <th id="lblHeaderB" class="p-3 text-right text-slate-900 font-black w-1/6 colCidadeB">Cidade B</th>
                         <th class="p-3 text-right text-indigo-950 font-bold w-1/12 colComp">Dif (Abs)</th>
                         <th class="p-3 text-right text-indigo-950 font-bold w-1/12 colComp">Dif (%)</th>
                     </tr>
@@ -662,9 +657,13 @@
 </svg></div>
 </div>
 
-<script src="js/dados.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase.js"></script>
 <script src="js/calculos.js"></script>
+<script src="js/dados.js"></script>
 <script src="js/tabela.js"></script>
+<script src="js/seletor.js"></script>
 <script src="js/banners.js"></script>
 <script src="js/admin.js"></script>
 <script src="js/estatisticas.js"></script>
