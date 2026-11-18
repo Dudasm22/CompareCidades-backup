@@ -15,8 +15,9 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 7 | `migrations/20261118000007_dados_abertos_estrutura.sql` | origem `dados_abertos`, coordenadas, tabela `fontes_dados`, catálogo atualizado |
 | 8 | `migrations/20261118000008_dados_abertos_cargas.sql` | cargas de fontes abertas + `carregar_dados_abertos()`; redefine `carregar_ibge()` |
 | 9 | `migrations/20261118000009_agendamento_dados_abertos.sql` | pg_cron: dia 5 de cada mês, de madrugada |
+| 10 | `migrations/20261119000010_automacao_cargas.sql` | IBGE sedes, Anatel e TSE viram automáticas (GitHub Actions, dia 6); origem certa em `execucoes` |
 
-As migrations 7, 8 e 9 podem rodar de novo sem duplicar nada.
+As migrations 7 a 10 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10 depois).
 
 ## Cargas de dados abertos
 
@@ -31,13 +32,19 @@ select public.carregar_dados_abertos();   -- população, área, idade mediana, 
 `carregar_dados_abertos()` devolve um resumo por fonte (status, período, municípios, erro).
 Para recarregar mesmo sem período novo: `select public.carregar_dados_abertos('manual', true);`
 
-**Manuais** (script no computador gera um `.sql` — veja `scripts/README.md`):
+**De arquivo (GitHub Actions, todo dia 6)** — IBGE sedes (coordenadas + distâncias), Anatel DDD
+e TSE prefeitos. O workflow `.github/workflows/dados-abertos.yml` roda os scripts de `scripts/`
+e aplica os `.sql` gerados com `psql`. Precisa de um secret no GitHub:
 
-```bash
-node scripts/ibge-sedes.js      # → supabase/cargas/ibge_sedes.sql   (coordenadas + distâncias)
-node scripts/anatel-ddd.js      # → supabase/cargas/anatel_ddd.sql   (DDD)
-node scripts/tse-prefeitos.js   # → supabase/cargas/tse_prefeitos.sql (prefeito eleito)
-```
+1. Supabase → **Connect** → **Session pooler** → copie a URI
+   (`postgresql://postgres.<ref>:[YOUR-PASSWORD]@aws-0-<regiao>.pooler.supabase.com:5432/postgres`).
+2. Troque `[YOUR-PASSWORD]` pela senha do banco (caracteres especiais codificados em URL, ex.: `@` → `%40`).
+3. GitHub → **Settings → Secrets and variables → Actions → New repository secret**:
+   nome `SUPABASE_DB_URL`, valor a URI.
+
+Rodar na hora: GitHub → **Actions → Cargas de dados abertos → Run workflow**. O resumo do job
+mostra status, período e municípios de cada fonte; se alguma falhar, o job fica vermelho e o
+GitHub avisa. Detalhes e a alternativa sem GitHub (colar o `.sql` no SQL Editor): `scripts/README.md`.
 
 Regras de toda carga: descobre o período mais recente publicado; só grava se for mais novo
 que o `data_referencia` do banco (ou se a fonte corrigiu o valor no mesmo período); o valor

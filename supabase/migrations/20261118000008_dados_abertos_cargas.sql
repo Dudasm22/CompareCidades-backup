@@ -780,6 +780,9 @@ $$;
 -- Permissões: só o banco (SQL Editor / pg_cron) e a service_role rodam cargas
 -- ---------------------------------------------------------------------
 revoke execute on function
+  public.fmt_numero_br(numeric, integer),
+  public.distancia_km(double precision, double precision, double precision, double precision),
+  public.somar_resumos(jsonb, jsonb),
   public.http_json(text),
   public.fonte_iniciar(text, text),
   public.fonte_finalizar(bigint, text, text, text, jsonb, text),
@@ -798,3 +801,19 @@ grant execute on function
   public.carregar_dados_abertos(text, boolean),
   public.carregar_ibge(boolean, text)
 to service_role;
+
+-- Extensão http (requisições de saída): visitante e usuário logado não podem chamar.
+-- As cargas continuam funcionando porque são security definer (rodam como o dono).
+do $$
+declare f regprocedure;
+begin
+  for f in
+    select p.oid::regprocedure
+      from pg_depend d
+      join pg_extension e on e.oid = d.refobjid and e.extname = 'http'
+      join pg_proc p on p.oid = d.objid
+     where d.deptype = 'e' and d.classid = 'pg_proc'::regclass
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+  end loop;
+end $$;

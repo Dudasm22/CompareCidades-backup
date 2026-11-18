@@ -54,10 +54,16 @@ create table if not exists public.fontes_dados (
   ordem               smallint not null default 0
 );
 
+-- RLS: visitante não vê nada; admin só LÊ (quem grava são as funções de carga,
+-- security definer). Sem política para anon = acesso negado.
 alter table public.fontes_dados enable row level security;
 drop policy if exists fontes_dados_admin on public.fontes_dados;
-create policy fontes_dados_admin on public.fontes_dados for all to authenticated
-  using ((select public.is_admin())) with check ((select public.is_admin()));
+create policy fontes_dados_admin on public.fontes_dados for select to authenticated
+  using ((select public.is_admin()));
+-- reforço além do RLS: tira os privilégios padrão que o Supabase dá a anon/authenticated
+revoke all on table public.fontes_dados from anon;
+revoke insert, update, delete, truncate, references, trigger on table public.fontes_dados from authenticated;
+grant select on table public.fontes_dados to authenticated;   -- o RLS acima deixa só o admin ver linhas
 
 insert into public.fontes_dados (id, nome, url, indicadores, modo, frequencia, como_rodar, ordem) values
   ('ibge_localidades', 'IBGE — API de Localidades (estados, municípios, meso e microrregião)',
