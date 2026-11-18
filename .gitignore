@@ -1,0 +1,3 @@
+# .sql gerados pelos scripts de carga (regeneráveis com node scripts/*.js)
+supabase/cargas/
+node_modules/

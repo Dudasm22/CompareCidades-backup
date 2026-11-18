@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CompareCidades | Plataforma Completa</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased font-sans min-h-screen pb-16">
+
+<!-- ===================== LOGIN OVERLAY ===================== -->
+<div id="loginOverlay" class="fixed inset-0 z-[200] bg-slate-900/80 backdrop-blur-sm flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-sm">
+        <div class="text-center mb-6">
+            <div class="w-14 h-14 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                <i class="fa-solid fa-shield-halved text-white text-2xl"></i>
+            </div>
+            <h2 class="text-xl font-black text-slate-900">Área Administrativa</h2>
+            <p class="text-xs text-slate-500 mt-1">CompareCidades — Acesso Restrito</p>
+        </div>
+        <div class="space-y-3">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">E-mail</label>
+                <input id="loginUser" type="email" autocomplete="username" placeholder="admin@exemplo.com" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') document.getElementById('loginPass').focus()">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">Senha</label>
+                <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" onkeydown="if(event.key==='Enter') fazerLogin()">
+            </div>
+            <div id="loginError" class="hidden text-red-500 text-xs font-bold text-center bg-red-50 rounded-lg p-2">E-mail ou senha incorretos.</div>
+            <button id="btnLogin" onclick="fazerLogin()" class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-lg text-sm transition cursor-pointer">
+                <i class="fa-solid fa-right-to-bracket mr-2"></i>Entrar
+            </button>
+            <button onclick="fecharLogin()" class="w-full text-slate-400 hover:text-slate-600 text-xs py-1 transition cursor-pointer">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== ADMIN OVERLAY ===================== -->
+<div id="adminOverlay" class="fixed inset-0 z-[100] bg-slate-100 overflow-y-auto">
+    <div class="text-white px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-lg" style="background:linear-gradient(90deg,#ffffff 0%,#ffffff 38%,#1B3068 62%,#1B3068 100%)">
+        <div class="flex items-center" style="min-width:200px">
+            <img src="assets/logo.png" alt="CompareCidades" style="height:56px;width:auto;display:block">
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="text-white/70 text-xs font-bold uppercase tracking-widest">Painel Administrativo</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button onclick="fecharAdmin()" class="text-white text-xs font-bold px-4 py-2 rounded-lg transition cursor-pointer flex items-center gap-2" style="background:rgba(255,255,255,0.12)">
+                <i class="fa-solid fa-arrow-left"></i> Voltar ao Site
+            </button>
+            <button onclick="sairAdmin()" class="text-white text-xs font-bold px-4 py-2 rounded-lg transition cursor-pointer flex items-center gap-2" style="background:rgba(255,255,255,0.12)">
+                <i class="fa-solid fa-right-from-bracket"></i> Sair
+            </button>
+        </div>
+    </div>
+
+    <!-- Admin Tabs -->
+    <div class="max-w-6xl mx-auto px-4 py-6">
+        <div class="flex gap-2 mb-6 bg-white rounded-xl p-1 shadow-sm border border-slate-200">
+            <button onclick="abrirAba('banners')" id="tabBanners" class="admin-tab active flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-image"></i> Banners
+            </button>
+            <button onclick="abrirAba('ia')" id="tabIA" class="admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50">
+                <i class="fa-solid fa-robot"></i> Atualizar Dados IA
+            </button>
+            <button onclick="abrirAba('stats')" id="tabStats" class="admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50">
+                <i class="fa-solid fa-chart-bar"></i> Estatísticas
+            </button>
+        </div>
+
+        <!-- ABA BANNERS -->
+        <div id="ababanners">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Banner Topo -->
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                    <h3 class="font-black text-sm text-slate-900 mb-4 flex items-center gap-2">
+                        <span class="w-6 h-6 bg-indigo-100 text-indigo-600 rounded-md flex items-center justify-center text-xs"><i class="fa-solid fa-arrow-up"></i></span>
+                        Banner Topo (728×90px)
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
+                            <input id="b_topo_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
+                            <input id="b_topo_link" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Texto Alternativo</label>
+                            <input id="b_topo_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input id="b_topo_ativo" type="checkbox" class="rounded" checked>
+                            <span class="font-bold text-slate-700">Ativo</span>
+                        </label>
+                        <button onclick="salvarBanner('topo')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Topo
+                        </button>
+                    </div>
+                </div>
+                <!-- Banner Esquerdo -->
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                    <h3 class="font-black text-sm text-slate-900 mb-4 flex items-center gap-2">
+                        <span class="w-6 h-6 bg-amber-100 text-amber-600 rounded-md flex items-center justify-center text-xs"><i class="fa-solid fa-arrow-left"></i></span>
+                        Banner Esquerdo (160×600px)
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
+                            <input id="b_esq_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
+                            <input id="b_esq_link" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Texto Alternativo</label>
+                            <input id="b_esq_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input id="b_esq_ativo" type="checkbox" class="rounded" checked>
+                            <span class="font-bold text-slate-700">Ativo</span>
+                        </label>
+                        <button onclick="salvarBanner('esq')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Esquerdo
+                        </button>
+                    </div>
+                </div>
+                <!-- Banner Direito -->
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                    <h3 class="font-black text-sm text-slate-900 mb-4 flex items-center gap-2">
+                        <span class="w-6 h-6 bg-emerald-100 text-emerald-600 rounded-md flex items-center justify-center text-xs"><i class="fa-solid fa-arrow-right"></i></span>
+                        Banner Direito (160×600px)
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
+                            <input id="b_dir_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
+                            <input id="b_dir_link" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Texto Alternativo</label>
+                            <input id="b_dir_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input id="b_dir_ativo" type="checkbox" class="rounded" checked>
+                            <span class="font-bold text-slate-700">Ativo</span>
+                        </label>
+                        <button onclick="salvarBanner('dir')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Direito
+                        </button>
+                    </div>
+                </div>
+                <!-- Banner Rodapé -->
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                    <h3 class="font-black text-sm text-slate-900 mb-4 flex items-center gap-2">
+                        <span class="w-6 h-6 bg-rose-100 text-rose-600 rounded-md flex items-center justify-center text-xs"><i class="fa-solid fa-arrow-down"></i></span>
+                        Banner Rodapé (728×90px)
+                    </h3>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
+                            <input id="b_rod_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
+                            <input id="b_rod_link" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">Texto Alternativo</label>
+                            <input id="b_rod_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input id="b_rod_ativo" type="checkbox" class="rounded" checked>
+                            <span class="font-bold text-slate-700">Ativo</span>
+                        </label>
+                        <button onclick="salvarBanner('rod')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Rodapé
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div id="bannerFeedback" class="hidden mt-4 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-lg px-4 py-3 flex items-center gap-2">
+                <i class="fa-solid fa-circle-check"></i> Banner salvo com sucesso!
+            </div>
+        </div>
+
+        <!-- ABA IA -->
+        <div id="abaia" class="hidden">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="md:col-span-2 bg-white rounded-xl p-6 shadow-sm border border-slate-200">
+                    <h3 class="font-black text-slate-900 mb-1 flex items-center gap-2">
+                        <i class="fa-solid fa-robot text-indigo-500"></i> Atualizar Dados das Cidades via IA
+                    </h3>
+                    <p class="text-xs text-slate-500 mb-5 leading-relaxed">
+                        A IA coleta os indicadores das cidades e grava no banco: na hora, quando alguém pesquisa uma cidade sem dados, e na rotina agendada para as cidades ativas e mornas. Cada execução aparece no histórico abaixo, com campos alterados e custo.<br>
+                        <span class="font-bold text-amber-600 mt-2 block">⚠️ A coleta com IA e o botão "Rodar agora" serão ligados na próxima etapa.</span>
+                    </p>
+                    <div class="bg-slate-50 rounded-xl p-4 mb-5 text-xs space-y-1 border border-slate-200">
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Cidades cadastradas:</span><span id="iaQtdCidades" class="font-black text-slate-900">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Indicadores coletados por IA:</span><span id="iaQtdIndicadores" class="font-black text-slate-900">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-500 font-bold">Custo de IA (últimos 30 dias):</span><span id="iaCusto30" class="font-black text-amber-600">—</span></div>
+                    </div>
+                    <button id="btnAtualizarIA" disabled class="w-full bg-slate-400 text-white font-black py-3 rounded-xl flex items-center justify-center gap-3 text-sm shadow-md cursor-not-allowed">
+                        <i class="fa-solid fa-satellite-dish"></i> Rodar Coleta Agora (em breve)
+                    </button>
+                </div>
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
+                    <h4 class="font-black text-slate-900 text-sm mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-clock-rotate-left text-slate-400"></i> Última Atualização
+                    </h4>
+                    <div id="ultimaAtualizacao" class="text-xs text-slate-500 italic">Nenhuma atualização registrada.</div>
+                </div>
+            </div>
+            <!-- Fontes de dados abertos -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-4">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-database text-emerald-600"></i> Fontes de Dados Abertos (sem IA)</h4>
+                    <p class="text-xs text-slate-500 mt-1">Automáticas rodam todo mês (dia 5, de madrugada) e só gravam quando a fonte publica período novo. Manuais: rode o script indicado e cole o .sql no SQL Editor.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider text-left">
+                                <th class="px-4 py-2">Fonte</th>
+                                <th class="px-4 py-2">Indicadores</th>
+                                <th class="px-4 py-2">Modo</th>
+                                <th class="px-4 py-2">Último período</th>
+                                <th class="px-4 py-2">Última verificação</th>
+                                <th class="px-4 py-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fontesDados" class="divide-y divide-slate-100">
+                            <tr><td colspan="6" class="p-5 text-slate-400 text-center italic">Carregando…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Histórico -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-list-check text-indigo-500"></i> Histórico de Atualizações</h4>
+                </div>
+                <div id="historicoIA" class="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+                    <div class="p-5 text-xs text-slate-400 text-center italic">Nenhum registro ainda.</div>
+                </div>
+            </div>
+
+            <!-- Exportar para Excel -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-4">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                        <i class="fa-solid fa-file-excel text-emerald-600"></i> Exportar Dados para Excel
+                    </h4>
+                    <p class="text-xs text-slate-500 mt-1">Gera um <code>.xlsx</code> com todos os indicadores de cada cidade, organizado por coluna de data de atualização.</p>
+                </div>
+                <div class="px-5 py-4">
+                    <!-- Filtro de período -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
+                        <p class="text-xs font-bold text-slate-600 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-filter text-indigo-400"></i> Filtrar por período de atualização</p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-500 mb-1">De (data inicial)</label>
+                                <input id="filtroExportDe" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-500 mb-1">Até (data final)</label>
+                                <input id="filtroExportAte" type="date" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            </div>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-2 italic">Deixe em branco para exportar todas as atualizações disponíveis.</p>
+                    </div>
+                    <!-- Preview do layout -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 mb-4 overflow-x-auto">
+                        <p class="text-[10px] font-bold text-slate-500 mb-2 uppercase tracking-wide">Estrutura do arquivo gerado</p>
+                        <table class="text-[10px] border-collapse w-full min-w-max">
+                            <thead>
+                                <tr class="bg-indigo-600 text-white">
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold">A — Cidade</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold">B — UF</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold">C — Sub Agrupador</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold">D — Indicador Oficial</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold">E — Unid.</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold bg-emerald-600">F — 01/08/2025</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold bg-emerald-600">G — 01/09/2025</th>
+                                    <th class="border border-indigo-700 px-2 py-1 font-bold text-indigo-300">...</th>
+                                </tr>
+                            </thead>
+                            <tbody class="text-slate-600">
+                                <tr class="bg-white"><td class="border border-slate-200 px-2 py-1">Jundiaí</td><td class="border border-slate-200 px-2 py-1">SP</td><td class="border border-slate-200 px-2 py-1">Habitantes</td><td class="border border-slate-200 px-2 py-1">População Total</td><td class="border border-slate-200 px-2 py-1">hab.</td><td class="border border-slate-200 px-2 py-1 bg-emerald-50">432.000</td><td class="border border-slate-200 px-2 py-1 bg-emerald-50">435.000</td><td class="border border-slate-200 px-2 py-1">...</td></tr>
+                                <tr class="bg-slate-50"><td class="border border-slate-200 px-2 py-1">Campinas</td><td class="border border-slate-200 px-2 py-1">SP</td><td class="border border-slate-200 px-2 py-1">Habitantes</td><td class="border border-slate-200 px-2 py-1">População Total</td><td class="border border-slate-200 px-2 py-1">hab.</td><td class="border border-slate-200 px-2 py-1 bg-emerald-50">1.213.000</td><td class="border border-slate-200 px-2 py-1 bg-emerald-50">1.220.000</td><td class="border border-slate-200 px-2 py-1">...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <button onclick="exportarDadosIA()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black py-3 px-6 rounded-xl transition cursor-pointer flex items-center gap-3 text-sm shadow-md">
+                            <i class="fa-solid fa-download"></i> Gerar e Baixar Excel (.xlsx)
+                        </button>
+                        <div id="exportFeedback" class="hidden text-xs text-emerald-600 font-bold flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Arquivo gerado!</div>
+                        <div id="exportErro" class="hidden text-xs text-red-500 font-bold flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation"></i> <span id="exportErroMsg"></span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABA PARAMETRIZAÇÃO REMOVIDA — cálculos agora usam dados da própria cidade -->
+
+        <!-- ABA STATS -->
+        <div id="abastats" class="hidden">
+            <!-- KPIs -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-center">
+                    <div class="text-3xl font-black text-indigo-600 mb-1" id="statAcessos">0</div>
+                    <div class="text-xs text-slate-500 font-bold uppercase tracking-wide">Acessos Totais</div>
+                </div>
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-center">
+                    <div class="text-3xl font-black text-emerald-600 mb-1" id="statComparacoes">0</div>
+                    <div class="text-xs text-slate-500 font-bold uppercase tracking-wide">Comparações</div>
+                </div>
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-center">
+                    <div class="text-3xl font-black text-amber-600 mb-1" id="statPesquisas1">0</div>
+                    <div class="text-xs text-slate-500 font-bold uppercase tracking-wide">Pesquisas (1 Cidade)</div>
+                </div>
+                <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-center">
+                    <div class="text-3xl font-black text-rose-600 mb-1" id="statPesquisas2">0</div>
+                    <div class="text-xs text-slate-500 font-bold uppercase tracking-wide">Pesquisas (2 Cidades)</div>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Ranking 1 Cidade -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100">
+                        <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-magnifying-glass text-amber-500"></i> Cidades Mais Pesquisadas (1 Cidade)
+                        </h4>
+                    </div>
+                    <div id="rankingUma" class="p-4 space-y-2">
+                        <div class="text-xs text-slate-400 text-center italic py-4">Sem dados ainda.</div>
+                    </div>
+                </div>
+                <!-- Ranking 2 Cidades -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-100">
+                        <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-code-compare text-indigo-500"></i> Pares Mais Comparados (2 Cidades)
+                        </h4>
+                    </div>
+                    <div id="rankingDuas" class="p-4 space-y-2">
+                        <div class="text-xs text-slate-400 text-center italic py-4">Sem dados ainda.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-4 flex justify-end">
+                <button onclick="if(confirm('Zerar todas as estatísticas?')) resetarStats()" class="text-xs text-slate-400 hover:text-red-500 transition cursor-pointer flex items-center gap-1">
+                    <i class="fa-solid fa-trash"></i> Zerar Estatísticas
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== SITE PRINCIPAL ===================== -->
+
+<header class="shadow-lg sticky top-0 z-50" style="background:linear-gradient(90deg,#ffffff 0%,#ffffff 38%,#1B3068 62%,#1B3068 100%)">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row items-center justify-between gap-3">
+        <!-- Logo -->
+        <div class="flex items-center" style="min-width:200px">
+            <img src="assets/logo.png" alt="CompareCidades" style="height:56px;width:auto;display:block">
+        </div>
+
+        <!-- Seletor de cidades -->
+        <div class="flex flex-wrap items-center justify-center gap-3 p-2 rounded-xl border text-xs" style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.15)">
+            <div class="inline-flex p-0.5 rounded-lg" style="background:rgba(0,0,0,0.2)">
+                <button type="button" onclick="alternarEscopo(1)" id="btn1Cidade" class="px-4 py-1.5 font-bold rounded-md shadow-sm cursor-pointer text-white" style="background:var(--teal)">1 Cidade</button>
+                <button type="button" onclick="alternarEscopo(2)" id="btn2Cidades" class="px-4 py-1.5 font-bold rounded-md text-white/60 hover:text-white cursor-pointer">2 Cidades</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+                <span class="text-white/60">Cidade A:</span>
+                <select id="selUfA" disabled onchange="aoMudarUF('A')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <option value="">UF</option>
+                </select>
+                <div class="relative">
+                    <input id="inpCidadeA" type="text" disabled autocomplete="off" spellcheck="false" placeholder="Digite a cidade…" oninput="aoDigitarCidade('A')" onfocus="aoFocarCidade('A')" onblur="aoSairCidade('A')" onkeydown="aoTeclaCidade(event,'A')" class="font-bold p-1 rounded border text-white placeholder-white/40 w-52" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <ul id="sugCidadeA" class="hidden absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-[60] text-xs text-left"></ul>
+                </div>
+            </div>
+            <div id="boxCidadeB" class="flex items-center gap-1.5 hidden">
+                <span class="text-white/60">Cidade B:</span>
+                <select id="selUfB" disabled onchange="aoMudarUF('B')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <option value="">UF</option>
+                </select>
+                <div class="relative">
+                    <input id="inpCidadeB" type="text" disabled autocomplete="off" spellcheck="false" placeholder="Digite a cidade…" oninput="aoDigitarCidade('B')" onfocus="aoFocarCidade('B')" onblur="aoSairCidade('B')" onkeydown="aoTeclaCidade(event,'B')" class="font-bold p-1 rounded border text-white placeholder-white/40 w-52" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
+                    <ul id="sugCidadeB" class="hidden absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-[60] text-xs text-left"></ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Ações -->
+        <div class="flex items-center gap-2">
+            <button type="button" onclick="abrirLogin()" class="text-white text-xs font-bold px-3 py-2.5 rounded-lg flex items-center gap-2 transition shadow cursor-pointer" style="background:rgba(255,255,255,0.12)" title="Acesso Admin">
+                <i class="fa-solid fa-user-shield"></i>
+            </button>
+            <button type="button" onclick="exportarTabelaParaExcel()" class="text-white text-xs font-bold px-4 py-2.5 rounded-lg flex items-center gap-2 transition shadow-md cursor-pointer" style="background:var(--teal)">
+                <i class="fa-solid fa-file-excel"></i> Exportar (.xlsx)
+            </button>
+        </div>
+    </div>
+</header>
+
+<!-- Disclaimer Bar -->
+<div style="background:#f8fafc;border-bottom:1px solid #e2e8f0">
+    <div class="max-w-7xl mx-auto px-4 py-2 flex items-start gap-2">
+        <i class="fa-solid fa-circle-info text-[10px] mt-0.5 flex-shrink-0" style="color:#00B5AF"></i>
+        <p style="font-size:10px;line-height:1.5;color:#94a3b8;letter-spacing:0.01em">
+            Os dados apresentados foram reunidos a partir de fontes disponíveis na internet e não passaram por verificação independente.
+            Seu uso destina-se exclusivamente à consulta e à curiosidade, sem garantia de precisão ou atualização.
+            Antes de tomar decisões profissionais, financeiras ou de mudança de cidade, confirme as informações em fontes confiáveis e considere suas circunstâncias pessoais.
+        </p>
+    </div>
+</div>
+
+<!-- Banner Topo -->
+<div id="bannerTopo" class="w-full" style="display:block">
+    <div class="max-w-7xl mx-auto px-4 mt-3">
+        <div class="rounded-xl overflow-hidden cursor-pointer" style="height:90px" id="bannerTopoInner" title="ImoveisPrime — Anúncio">
+            <svg xmlns="http://www.w3.org/2000/svg" width="728" height="90" viewBox="0 0 728 90" style="width:100%;height:100%">
+              <defs><linearGradient id="gtopo" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" style="stop-color:#1B3068"/><stop offset="100%" style="stop-color:#00B5AF"/></linearGradient></defs>
+              <rect width="728" height="90" fill="url(#gtopo)"/>
+              <circle cx="40" cy="45" r="28" fill="rgba(255,255,255,0.1)"/>
+              <text x="40" y="50" text-anchor="middle" font-family="Arial,sans-serif" font-size="20" fill="white">🏠</text>
+              <text x="90" y="38" font-family="Arial Black,sans-serif" font-size="22" font-weight="900" fill="white">ImoveisPrime</text>
+              <text x="90" y="58" font-family="Arial,sans-serif" font-size="13" fill="rgba(255,255,255,0.8)">Os melhores imóveis nas cidades que você deseja morar</text>
+              <rect x="560" y="25" width="148" height="40" rx="8" fill="rgba(255,255,255,0.2)" stroke="white" stroke-width="1.5"/>
+              <text x="634" y="50" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="13" font-weight="900" fill="white">VER OFERTAS →</text>
+            </svg>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== QUESTIONÁRIO DA FAMÍLIA ===================== -->
+<section class="max-w-7xl mx-auto px-4 mt-6" id="secaoQuestionario">
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+        <button onclick="toggleQuestionario()" class="w-full px-6 py-4 flex items-center justify-between hover:bg-slate-50 transition cursor-pointer text-left">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-50 text-indigo-600 w-10 h-10 rounded-xl flex items-center justify-center"><i class="fa-solid fa-clipboard-list text-lg"></i></div>
+                <div>
+                    <h3 class="font-bold text-slate-900 text-sm">Questionário da Família</h3>
+                    <p class="text-xs text-slate-500">Preencha para calcular os Gastos Estimados em cada cidade comparada</p>
+                </div>
+            </div>
+            <i id="iconoQ" class="fa-solid fa-chevron-down text-slate-400 transition-transform text-sm"></i>
+        </button>
+        <div id="painelQuestionario" class="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs">
+
+            <!-- FAMÍLIA -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-users text-indigo-500"></i> Família</h4>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Adultos</label><input type="number" id="q_adultos" value="2" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center font-bold focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤3a</label><input type="number" id="q_c3" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤9a</label><input type="number" id="q_c9" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤14a</label><input type="number" id="q_c14" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤18a</label><input type="number" id="q_c18" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Adolesc. +18a</label><input type="number" id="q_adol" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div class="col-span-2"><label class="text-slate-500 font-bold block mb-0.5">Idosos (+60a)</label><input type="number" id="q_idoso" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                </div>
+            </div>
+
+            <!-- MORADIA -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-house text-amber-500"></i> Moradia</h4>
+                <div><label class="text-slate-500 font-bold block mb-0.5">Tipo de imóvel</label>
+                <select id="q_moradia" onchange="inicializarTabelaMestre()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-indigo-400 focus:outline-none">
+                    <option value="cCasa2">Aluguel — Casa 2 Quartos</option>
+                    <option value="cCasa3">Aluguel — Casa 3 Quartos</option>
+                    <option value="cApto2" selected>Aluguel — Apto 2 Quartos</option>
+                    <option value="cApto3">Aluguel — Apto 3 Quartos</option>
+                </select></div>
+                <div class="pt-2 mt-2 border-t border-slate-200">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wide mb-1">Serviços incluídos automaticamente</p>
+                    <div class="space-y-0.5 text-slate-500">
+                        <div class="flex justify-between"><span>Água</span><span class="text-slate-400">param × nº pessoas</span></div>
+                        <div class="flex justify-between"><span>Energia</span><span class="text-slate-400">param × nº pessoas</span></div>
+                        <div class="flex justify-between"><span>Internet</span><span class="text-slate-400">fixo por cidade</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MOBILIDADE -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-car text-slate-500"></i> Mobilidade</h4>
+                <div class="grid grid-cols-2 gap-x-2 gap-y-2">
+                    <div class="col-span-2"><p class="text-[10px] font-bold text-slate-400 uppercase">Carros</p></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Quantidade</label><input type="number" id="q_carros" value="1" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">KM / mês</label><input type="number" id="q_km_carro" value="1200" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div class="col-span-2 mt-1"><p class="text-[10px] font-bold text-slate-400 uppercase">Motos</p></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Quantidade</label><input type="number" id="q_motos" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">KM / mês</label><input type="number" id="q_km_moto" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div class="col-span-2 mt-1"><label class="text-slate-500 font-bold block mb-0.5">Transp. Público (pessoas)</label><input type="number" id="q_transp" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                </div>
+            </div>
+
+            <!-- EDUCAÇÃO -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-graduation-cap text-emerald-600"></i> Educação</h4>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Pré-Escola</label><input type="number" id="q_edu_pre" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Fundamental</label><input type="number" id="q_edu_fund" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Ensino Médio</label><input type="number" id="q_edu_medio" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Faculdade</label><input type="number" id="q_edu_facu" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                </div>
+            </div>
+
+            <!-- PLANO DE SAÚDE -->
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+                <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-heart-pulse text-red-500"></i> Plano de Saúde</h4>
+                <p class="text-[10px] text-slate-400">Quantas pessoas de cada faixa terão plano?</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Adultos</label><input type="number" id="q_ps_adulto" value="2" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤3a</label><input type="number" id="q_ps_c3" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤9a</label><input type="number" id="q_ps_c9" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤14a</label><input type="number" id="q_ps_c14" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤18a</label><input type="number" id="q_ps_c18" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div><label class="text-slate-500 font-bold block mb-0.5">Adolesc. +18a</label><input type="number" id="q_ps_adol" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                    <div class="col-span-2"><label class="text-slate-500 font-bold block mb-0.5">Idosos (+60a)</label><input type="number" id="q_ps_idoso" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
+                </div>
+            </div>
+
+        </div><!-- fim do grid questionário -->
+    </div>
+</section>
+
+<!-- Layout com banners laterais -->
+<div class="max-w-7xl mx-auto px-4 mt-6 flex gap-4 items-start">
+
+    <!-- Banner Esquerdo -->
+    <div id="bannerEsq" style="display:block; min-width:160px; width:160px;">
+        <div class="rounded-xl overflow-hidden sticky top-24 cursor-pointer" style="height:600px" id="bannerEsqInner" title="BancoCidades — Anúncio"><svg xmlns="http://www.w3.org/2000/svg" width="160" height="600" viewBox="0 0 160 600" style="width:100%;height:100%">
+  <defs>
+    <linearGradient id="gesq" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#1B3068"/>
+      <stop offset="100%" style="stop-color:#142550"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="600" fill="url(#gesq)"/>
+  <!-- decorative circles -->
+  <circle cx="80" cy="-20" r="100" fill="rgba(0,181,175,0.15)"/>
+  <circle cx="160" cy="600" r="80" fill="rgba(0,181,175,0.1)"/>
+  <!-- icon area -->
+  <rect x="20" y="30" width="120" height="120" rx="16" fill="rgba(0,181,175,0.2)" stroke="rgba(0,181,175,0.5)" stroke-width="1.5"/>
+  <text x="80" y="105" text-anchor="middle" font-size="52">🏦</text>
+  <!-- Brand -->
+  <text x="80" y="185" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="15" font-weight="900" fill="white">BancoCidades</text>
+  <text x="80" y="205" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.6)">Financiamento</text>
+  <!-- divider -->
+  <line x1="30" y1="225" x2="130" y2="225" stroke="rgba(0,181,175,0.4)" stroke-width="1"/>
+  <!-- bullets -->
+  <circle cx="28" cy="255" r="4" fill="#00B5AF"/>
+  <text x="40" y="259" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Taxa a partir de</text>
+  <text x="40" y="272" font-family="Arial Black,sans-serif" font-size="13" fill="white">8,5% a.a.</text>
+  <circle cx="28" cy="300" r="4" fill="#00B5AF"/>
+  <text x="40" y="304" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Prazo até</text>
+  <text x="40" y="317" font-family="Arial Black,sans-serif" font-size="13" fill="white">35 anos</text>
+  <circle cx="28" cy="345" r="4" fill="#00B5AF"/>
+  <text x="40" y="349" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Aprovação em</text>
+  <text x="40" y="362" font-family="Arial Black,sans-serif" font-size="13" fill="white">24 horas</text>
+  <!-- separator -->
+  <line x1="30" y1="385" x2="130" y2="385" stroke="rgba(0,181,175,0.4)" stroke-width="1"/>
+  <!-- sub message -->
+  <text x="80" y="415" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.7)">Financie seu imóvel</text>
+  <text x="80" y="430" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.7)">na nova cidade</text>
+  <!-- CTA button -->
+  <rect x="15" y="455" width="130" height="38" rx="10" fill="#00B5AF"/>
+  <text x="80" y="479" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="12" font-weight="900" fill="white">SIMULAR AGORA</text>
+  <!-- fine print -->
+  <text x="80" y="525" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" fill="rgba(255,255,255,0.35)">Sujeito à análise de crédito</text>
+  <text x="80" y="538" text-anchor="middle" font-family="Arial,sans-serif" font-size="8" fill="rgba(255,255,255,0.35)">Publicidade • Banco imaginário</text>
+  <text x="80" y="555" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" fill="rgba(0,181,175,0.5)">ANÚNCIO</text>
+</svg></div>
+    </div>
+
+    <!-- Tabela Principal -->
+    <main class="flex-1 min-w-0">
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <table id="tabelaMestreDados" class="w-full text-left border-collapse text-xs md:text-sm">
+                <thead>
+                    <tr class="bg-slate-100 text-slate-500 uppercase text-[10px] tracking-wider border-b border-slate-200 font-bold">
+                        <th class="p-3 pl-6 w-1/5">Sub-Agrupador</th>
+                        <th class="p-3 w-2/5">Indicador de Campo Oficial</th>
+                        <th class="p-3 text-center w-1/12">Unid.</th>
+                        <th id="lblHeaderA" class="p-3 text-right text-slate-900 font-black w-1/6">Cidade A</th>
+                        <th id="lblHeaderB" class="p-3 text-right text-slate-900 font-black w-1/6 colCidadeB">Cidade B</th>
+                        <th class="p-3 text-right text-indigo-950 font-bold w-1/12 colComp">Dif (Abs)</th>
+                        <th class="p-3 text-right text-indigo-950 font-bold w-1/12 colComp">Dif (%)</th>
+                    </tr>
+                </thead>
+                <tbody id="tblCorpoMestre"></tbody>
+            </table>
+        </div>
+    </main>
+
+    <!-- Banner Direito -->
+    <div id="bannerDir" style="display:block; min-width:160px; width:160px;">
+        <div class="rounded-xl overflow-hidden sticky top-24 cursor-pointer" style="height:600px" id="bannerDirInner" title="MudançaFácil — Anúncio"><svg xmlns="http://www.w3.org/2000/svg" width="160" height="600" viewBox="0 0 160 600" style="width:100%;height:100%">
+  <defs>
+    <linearGradient id="gdir" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#00695C"/>
+      <stop offset="100%" style="stop-color:#004D40"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="600" fill="url(#gdir)"/>
+  <circle cx="0" cy="0" r="100" fill="rgba(255,255,255,0.06)"/>
+  <circle cx="160" cy="300" r="70" fill="rgba(255,255,255,0.04)"/>
+  <!-- icon -->
+  <rect x="20" y="30" width="120" height="120" rx="16" fill="rgba(255,255,255,0.12)" stroke="rgba(255,255,255,0.2)" stroke-width="1.5"/>
+  <text x="80" y="105" text-anchor="middle" font-size="52">🚛</text>
+  <!-- Brand -->
+  <text x="80" y="185" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="14" font-weight="900" fill="white">MudançaFácil</text>
+  <text x="80" y="203" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.65)">Mudanças Residenciais</text>
+  <line x1="30" y1="222" x2="130" y2="222" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <!-- bullets -->
+  <text x="22" y="250" font-family="Arial,sans-serif" font-size="14" fill="#80CBC4">✓</text>
+  <text x="40" y="252" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Frete interestadual</text>
+  <text x="22" y="280" font-family="Arial,sans-serif" font-size="14" fill="#80CBC4">✓</text>
+  <text x="40" y="282" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Seguro incluso</text>
+  <text x="22" y="310" font-family="Arial,sans-serif" font-size="14" fill="#80CBC4">✓</text>
+  <text x="40" y="312" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Equipe especializada</text>
+  <text x="22" y="340" font-family="Arial,sans-serif" font-size="14" fill="#80CBC4">✓</text>
+  <text x="40" y="342" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.85)">Rastreamento GPS</text>
+  <line x1="30" y1="365" x2="130" y2="365" stroke="rgba(255,255,255,0.2)" stroke-width="1"/>
+  <!-- price highlight -->
+  <text x="80" y="395" text-anchor="middle" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.6)">A partir de</text>
+  <text x="80" y="420" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="22" font-weight="900" fill="white">R$ 890</text>
+  <text x="80" y="437" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="rgba(255,255,255,0.5)">para cidades do interior SP</text>
+  <!-- CTA -->
+  <rect x="15" y="455" width="130" height="38" rx="10" fill="rgba(255,255,255,0.9)"/>
+  <text x="80" y="479" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="11" font-weight="900" fill="#004D40">ORÇAR GRÁTIS</text>
+  <text x="80" y="530" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" fill="rgba(255,255,255,0.3)">ANÚNCIO • Empresa fictícia</text>
+</svg></div>
+    </div>
+</div>
+
+<!-- Banner Rodapé -->
+<div id="bannerRodape" class="max-w-7xl mx-auto px-4 mt-6" style="display:block">
+    <div class="rounded-xl overflow-hidden cursor-pointer" style="height:90px" id="bannerRodapeInner" title="EscolaDigital — Anúncio"><svg xmlns="http://www.w3.org/2000/svg" width="728" height="90" viewBox="0 0 728 90" style="width:100%;height:100%">
+  <defs>
+    <linearGradient id="grod" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#6A1B9A"/>
+      <stop offset="60%" style="stop-color:#4527A0"/>
+      <stop offset="100%" style="stop-color:#1565C0"/>
+    </linearGradient>
+  </defs>
+  <rect width="728" height="90" fill="url(#grod)"/>
+  <circle cx="728" cy="0" r="120" fill="rgba(255,255,255,0.05)"/>
+  <text x="30" y="35" font-family="Arial Black,sans-serif" font-size="18" font-weight="900" fill="white">EscolaDigital</text>
+  <text x="30" y="55" font-family="Arial,sans-serif" font-size="11" fill="rgba(255,255,255,0.75)">Cursos online para quem está mudando de cidade</text>
+  <text x="30" y="72" font-family="Arial,sans-serif" font-size="10" fill="rgba(255,255,255,0.55)">Concursos públicos • Requalificação • MBA e Pós-graduação</text>
+  <!-- pills -->
+  <rect x="295" y="28" width="90" height="20" rx="10" fill="rgba(255,255,255,0.15)"/>
+  <text x="340" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="white">+5.000 cursos</text>
+  <rect x="395" y="28" width="90" height="20" rx="10" fill="rgba(255,255,255,0.15)"/>
+  <text x="440" y="42" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="white">Certificado grátis</text>
+  <rect x="295" y="54" width="90" height="20" rx="10" fill="rgba(255,255,255,0.15)"/>
+  <text x="340" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="white">100% online</text>
+  <rect x="395" y="54" width="90" height="20" rx="10" fill="rgba(255,255,255,0.15)"/>
+  <text x="440" y="68" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="white">App mobile</text>
+  <!-- CTA -->
+  <rect x="558" y="20" width="148" height="50" rx="10" fill="rgba(255,255,255,0.9)"/>
+  <text x="632" y="42" text-anchor="middle" font-family="Arial Black,sans-serif" font-size="12" font-weight="900" fill="#4527A0">7 DIAS GRÁTIS</text>
+  <text x="632" y="58" text-anchor="middle" font-family="Arial,sans-serif" font-size="9" fill="#6A1B9A">Sem cartão de crédito</text>
+  <text x="632" y="76" text-anchor="middle" font-family="Arial,sans-serif" font-size="7" fill="rgba(255,255,255,0.3)">ANÚNCIO</text>
+</svg></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/supabase.js"></script>
+<script src="js/calculos.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/tabela.js"></script>
+<script src="js/seletor.js"></script>
+<script src="js/banners.js"></script>
+<script src="js/admin.js"></script>
+<script src="js/estatisticas.js"></script>
+<script src="js/atualizacao-ia.js"></script>
+<script src="js/exportacao.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

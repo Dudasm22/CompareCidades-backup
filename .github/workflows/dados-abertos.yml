@@ -1,0 +1,98 @@
+# Cargas de dados abertos que dependem de arquivo grande (zip/csv/shapefile):
+# IBGE sedes (coordenadas → distâncias), Anatel DDD e TSE prefeitos.
+# Gera os .sql com os scripts de scripts/ e aplica no Supabase com psql.
+#
+# Roda sozinho todo dia 6 (depois do pg_cron do dia 5) e pelo botão
+# Actions → "Cargas de dados abertos" → Run workflow.
+#
+# Conexão: só pelo secret SUPABASE_DB_URL (URI do Session pooler).
+name: Cargas de dados abertos
+
+on:
+  schedule:
+    - cron: '0 6 6 * *'   # dia 6, 06:00 UTC (03:00 em Brasília)
+  workflow_dispatch:
+
+concurrency:
+  group: cargas-dados-abertos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  cargas:
+    name: Gerar e aplicar cargas
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+
+      - name: Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Cliente psql
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+
+      - name: Conferir o secret e esconder os dados da conexão no log
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ]; then
+            echo "::error::Secret SUPABASE_DB_URL não cadastrado (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          # O GitHub já mascara o secret inteiro; aqui mascaramos também as partes
+          # (host, usuário, senha), que podem aparecer em mensagens de erro do psql.
+          node scripts/ci/mascarar-conexao.js
+
+      - name: Rodar os scripts e aplicar no banco
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require
+          CC_ORIGEM: ${{ github.event_name == 'schedule' && 'agendada' || 'manual' }}
+        run: |
+          set -uo pipefail
+          mkdir -p resultados
+          for item in ibge-sedes:ibge_sedes anatel-ddd:anatel_ddd tse-prefeitos:tse_prefeitos; do
+            script="${item%%:*}"
+            fonte="${item##*:}"
+            echo "::group::${fonte}"
+            rm -f "supabase/cargas/${fonte}.sql"
+            node "scripts/${script}.js" 2> "resultados/${fonte}.err"
+            codigo=$?
+            cat "resultados/${fonte}.err"   # avisos do script (ex.: municípios sem correspondência)
+            if [ "${codigo}" -ne 0 ]; then
+              echo "erro_script" > "resultados/${fonte}.estado"
+              echo "::error::${fonte}: o script falhou"
+            elif ! psql "${SUPABASE_DB_URL}" -X -q -t -A -v ON_ERROR_STOP=1 \
+                   -c "set statement_timeout = '15min'" \
+                   -c "set cc.origem = '${CC_ORIGEM}'" \
+                   -f "supabase/cargas/${fonte}.sql" \
+                   > "resultados/${fonte}.json" 2> "resultados/${fonte}.err"; then
+              cat "resultados/${fonte}.err"
+              echo "erro_banco" > "resultados/${fonte}.estado"
+              echo "::error::${fonte}: o psql falhou ao aplicar o .sql"
+            else
+              echo "aplicado" > "resultados/${fonte}.estado"
+              cat "resultados/${fonte}.json"
+            fi
+            echo "::endgroup::"
+          done
+          # nunca falha aqui: quem decide é o passo do resumo (assim todas as fontes rodam)
+          exit 0
+
+      - name: Resumo por fonte
+        if: always()
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: node scripts/ci/resumo-cargas.js resultados ibge_sedes anatel_ddd tse_prefeitos
