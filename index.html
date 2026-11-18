@@ -220,6 +220,30 @@
                     <div id="ultimaAtualizacao" class="text-xs text-slate-500 italic">Nenhuma atualização registrada.</div>
                 </div>
             </div>
+            <!-- Fontes de dados abertos -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-4">
+                <div class="px-5 py-4 border-b border-slate-100">
+                    <h4 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-database text-emerald-600"></i> Fontes de Dados Abertos (sem IA)</h4>
+                    <p class="text-xs text-slate-500 mt-1">Automáticas rodam todo mês (dia 5, de madrugada) e só gravam quando a fonte publica período novo. Manuais: rode o script indicado e cole o .sql no SQL Editor.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider text-left">
+                                <th class="px-4 py-2">Fonte</th>
+                                <th class="px-4 py-2">Indicadores</th>
+                                <th class="px-4 py-2">Modo</th>
+                                <th class="px-4 py-2">Último período</th>
+                                <th class="px-4 py-2">Última verificação</th>
+                                <th class="px-4 py-2">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="fontesDados" class="divide-y divide-slate-100">
+                            <tr><td colspan="6" class="p-5 text-slate-400 text-center italic">Carregando…</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
             <!-- Histórico -->
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                 <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
@@ -435,7 +459,7 @@
             </div>
             <i id="iconoQ" class="fa-solid fa-chevron-down text-slate-400 transition-transform text-sm"></i>
         </button>
-        <div id="painelQuestionario" class="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 text-xs">
+        <div id="painelQuestionario" class="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs">
 
             <!-- FAMÍLIA -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">

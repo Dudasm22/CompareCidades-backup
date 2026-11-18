@@ -25,10 +25,13 @@ function textoDoValor(v, ind) {
     return n.toLocaleString('pt-BR', {maximumFractionDigits:3});
 }
 
-// Célula de valor: "—", "coletando…" ou valor + ⓘ com fonte e data
+// Célula de valor: "—", "coletando…" ou valor + ⓘ com fonte e data.
+// "coletando…" só para indicadores coletados pela IA (origem 'ia') com a cidade na fila;
+// os de fonte aberta (IBGE, Anatel, TSE, cálculos) vazios mostram "—".
 function celulaValor(v, ind) {
     if (!v || v.status === 'erro') return '<span class="text-slate-300">—</span>';
     if (v.status === 'coletando') {
+        if (ind.origem !== 'ia') return '<span class="text-slate-300">—</span>';
         return '<span class="text-slate-400 italic font-normal nowrap"><i class="fa-solid fa-spinner fa-spin mr-1 text-[10px]"></i>coletando…</span>';
     }
     const dica = [
