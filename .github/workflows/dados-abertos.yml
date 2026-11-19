@@ -1,6 +1,10 @@
-# Cargas de dados abertos que dependem de arquivo grande (zip/csv/shapefile):
-# IBGE sedes (coordenadas → distâncias), Anatel DDD e TSE prefeitos.
-# Gera os .sql com os scripts de scripts/ e aplica no Supabase com psql.
+# Cargas de dados abertos que dependem de arquivo grande (zip/csv/xlsx) ou de site
+# que não dá para consultar de dentro do banco:
+#   IBGE sedes (coordenadas → distâncias), Anatel DDD, TSE prefeitos, Tesouro CAPAG,
+#   DATASUS (SINASC/SIM e CNES), INEP (IDEB, Censo Escolar, Censo Superior), SINISA,
+#   IBGE MUNIC, ANCINE, ANAC, INMET, ANP e DIEESE.
+# Gera os .sql com os scripts de scripts/ e aplica no Supabase com psql; no fim
+# recalcula os rankings e libera para a IA valores gratuitos desatualizados.
 #
 # Roda sozinho todo dia 6 (depois do pg_cron do dia 5) e pelo botão
 # Actions → "Cargas de dados abertos" → Run workflow.
@@ -24,7 +28,7 @@ jobs:
   cargas:
     name: Gerar e aplicar cargas
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
 
     steps:
       - name: Baixar o repositório
@@ -63,7 +67,13 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p resultados
-          for item in ibge-sedes:ibge_sedes anatel-ddd:anatel_ddd tse-prefeitos:tse_prefeitos; do
+          # script:arquivo .sql (o arquivo pode trazer mais de uma fonte, ex.: ibge_munic)
+          for item in ibge-sedes:ibge_sedes anatel-ddd:anatel_ddd tse-prefeitos:tse_prefeitos \
+                      tesouro-capag:tesouro_capag datasus-vitais:datasus_vitais cnes-hospitais:cnes_hospitais \
+                      inep-ideb:inep_ideb inep-escolas:inep_escolas inep-superior:inep_superior \
+                      sinisa-esgoto:sinisa_esgoto ibge-munic:ibge_munic ancine-cinemas:ancine_cinemas \
+                      anac-aeroportos:anac_aeroportos inmet-clima:inmet_clima \
+                      anp-combustiveis:anp_combustiveis dieese-cesta:dieese_cesta; do
             script="${item%%:*}"
             fonte="${item##*:}"
             echo "::group::${fonte}"
@@ -88,6 +98,21 @@ jobs:
             fi
             echo "::endgroup::"
           done
+          # rankings (dependem de IDEB, homicídios, esgoto e desemprego) e liberação
+          # para a IA de valores gratuitos que ficaram mais de 2 períodos sem atualização
+          echo "::group::finalizar"
+          if psql "${SUPABASE_DB_URL}" -X -q -t -A -v ON_ERROR_STOP=1 \
+               -c "set statement_timeout = '15min'" \
+               -c "select jsonb_build_array(r -> 'rankings', jsonb_build_object('fonte', 'liberados_para_ia', 'status', 'sucesso', 'municipios', (r ->> 'liberados_para_ia')::int, 'alterados', (r ->> 'liberados_para_ia')::int)) from (select public.finalizar_cargas('${CC_ORIGEM}') r) s" \
+               > resultados/finalizar.json 2> resultados/finalizar.err; then
+            echo "aplicado" > resultados/finalizar.estado
+            cat resultados/finalizar.json
+          else
+            cat resultados/finalizar.err
+            echo "erro_banco" > resultados/finalizar.estado
+            echo "::error::finalizar_cargas falhou"
+          fi
+          echo "::endgroup::"
           # nunca falha aqui: quem decide é o passo do resumo (assim todas as fontes rodam)
           exit 0
 
@@ -95,4 +120,8 @@ jobs:
         if: always()
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: node scripts/ci/resumo-cargas.js resultados ibge_sedes anatel_ddd tse_prefeitos
+        run: |
+          node scripts/ci/resumo-cargas.js resultados \
+            ibge_sedes anatel_ddd tse_prefeitos tesouro_capag datasus_vitais cnes_hospitais \
+            inep_ideb inep_escolas inep_superior sinisa_esgoto ibge_munic ancine_cinemas \
+            anac_aeroportos inmet_clima anp_combustiveis dieese_cesta finalizar

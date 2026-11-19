@@ -16,8 +16,10 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 8 | `migrations/20261118000008_dados_abertos_cargas.sql` | cargas de fontes abertas + `carregar_dados_abertos()`; redefine `carregar_ibge()` |
 | 9 | `migrations/20261118000009_agendamento_dados_abertos.sql` | pg_cron: dia 5 de cada mês, de madrugada |
 | 10 | `migrations/20261119000010_automacao_cargas.sql` | IBGE sedes, Anatel e TSE viram automáticas (GitHub Actions, dia 6); origem certa em `execucoes` |
+| 11 | `migrations/20261119000011_dados_abertos_2_estrutura.sql` | leva 2: `coleta_ia_ativa`, rankings configuráveis, `valores.fonte_gratuita` + trava contra a IA, regra de cobertura parcial, fontes novas e catálogo |
+| 12 | `migrations/20261119000012_dados_abertos_2_cargas.sql` | leva 2: cargas IBGE (salário, PIB, desemprego, arborização, esgoto, IDHM), rankings, aeroportos, clima, `finalizar_cargas()` |
 
-As migrations 7 a 10 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10 depois).
+As migrations 7 a 12 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10 e a 11 depois).
 
 ## Cargas de dados abertos
 
@@ -26,14 +28,16 @@ As migrations 7 a 10 podem rodar de novo sem duplicar nada (se rodar a 7 de novo
 ```sql
 set statement_timeout = '15min';
 select public.carregar_ibge();            -- estados, municípios, código IBGE, meso, micro
-select public.carregar_dados_abertos();   -- população, área, idade mediana, distâncias
+select public.carregar_dados_abertos();   -- população, área, idade mediana, salário, PIB por setor,
+                                          -- desemprego, arborização, esgoto (Censo), IDHM, distâncias, rankings
 ```
 
 `carregar_dados_abertos()` devolve um resumo por fonte (status, período, municípios, erro).
 Para recarregar mesmo sem período novo: `select public.carregar_dados_abertos('manual', true);`
 
-**De arquivo (GitHub Actions, todo dia 6)** — IBGE sedes (coordenadas + distâncias), Anatel DDD
-e TSE prefeitos. O workflow `.github/workflows/dados-abertos.yml` roda os scripts de `scripts/`
+**De arquivo (GitHub Actions, todo dia 6)** — IBGE sedes, Anatel DDD, TSE prefeitos, Tesouro CAPAG,
+DATASUS (SINASC/SIM e CNES), INEP (IDEB, escolas, faculdades), SINISA, IBGE MUNIC, ANCINE, ANAC,
+INMET, ANP e DIEESE (lista completa em `scripts/README.md`); no fim, `finalizar_cargas()`. O workflow `.github/workflows/dados-abertos.yml` roda os scripts de `scripts/`
 e aplica os `.sql` gerados com `psql`. Precisa de um secret no GitHub:
 
 1. Supabase → **Connect** → **Session pooler** → copie a URI
@@ -50,6 +54,24 @@ Regras de toda carga: descobre o período mais recente publicado; só grava se f
 que o `data_referencia` do banco (ou se a fonte corrigiu o valor no mesmo período); o valor
 anterior vai para `historico`; cada rodada fica em `execucoes` (fonte, municípios, erro, custo 0)
 e atualiza `fontes_dados` (painel → aba de atualização).
+
+## Fonte gratuita × IA
+
+- `valores.fonte_gratuita = true`: valor gravado por carga de fonte aberta ou cálculo.
+- **Trava**: gatilho `valores_protege_gratuito` — uma gravação que não vem de fonte gratuita (a IA
+  grava com uma execução SEM `execucoes.fonte`) não pode mudar o conteúdo de um valor gratuito
+  (dá erro). A marca é definida pelo banco; a IA não precisa (nem consegue) mexer nela.
+- **Fila da IA**: `registrar_pesquisa` e `enfileirar_agendadas` pulam município × indicador com
+  `fonte_gratuita`. A coleta com IA (etapa futura) também deve pular esses pares.
+- **Cobertura parcial** (ANP combustíveis, DIEESE cesta): o indicador continua `ia`; o dado gratuito
+  vale onde existe. Se o valor gratuito de um município ficar **mais de 2 períodos** atrás do mais
+  recente da fonte (`configuracoes.fonte_gratuita`: `periodos_tolerados` e `meses_por_periodo`,
+  padrão 12 meses; gasolina/etanol 1 mês; IDEB 24), `liberar_gratuitos_desatualizados()` tira a
+  marca: o valor continua no site até a IA coletar um novo. Roda em `finalizar_cargas()`.
+- **Rankings** (`configuracoes.rankings`): `direcao` `"maior"` = 1º é o maior valor (IDEB, esgoto);
+  `"menor"` = 1º é o menor (homicídios, desemprego). Só entram municípios com o dado-base do
+  período mais recente; empates dividem a posição.
+- **Site**: `configuracoes.coleta_ia_ativa = false` → indicadores da IA sem valor mostram "em breve".
 
 ## Admin
 

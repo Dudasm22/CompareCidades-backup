@@ -9,7 +9,14 @@ const path = require('path');
 const [pasta, ...fontes] = process.argv.slice(2);
 const NOMES = {
     ibge_sedes: 'IBGE — coordenadas das sedes', distancias: 'Distâncias (linha reta)',
-    anatel_ddd: 'Anatel — DDD', tse_prefeitos: 'TSE — prefeitos'
+    anatel_ddd: 'Anatel — DDD', tse_prefeitos: 'TSE — prefeitos',
+    tesouro_capag: 'Tesouro — dívida (CAPAG)', datasus_vitais: 'DATASUS — natalidade, mortalidade, homicídios',
+    cnes_hospitais: 'DATASUS — hospitais (CNES)', inep_ideb: 'INEP — IDEB', inep_escolas: 'INEP — escolas',
+    inep_superior: 'INEP — faculdades', sinisa_esgoto: 'SINISA — esgoto', ibge_munic: 'IBGE — MUNIC',
+    ibge_munic_guarda: 'IBGE MUNIC — guarda municipal', ibge_munic_cultura: 'IBGE MUNIC — bibliotecas',
+    ancine_cinemas: 'ANCINE — cinemas', anac_aeroportos: 'ANAC — aeroportos', inmet_clima: 'INMET — clima',
+    anp_combustiveis: 'ANP — combustíveis (parcial)', dieese_cesta: 'DIEESE — cesta básica (capitais)',
+    rankings: 'Rankings (cálculo)', liberados_para_ia: 'Valores liberados para a IA', finalizar: 'Rankings e liberação'
 };
 
 // tira da mensagem qualquer pedaço da conexão (o resumo não passa pela máscara do log)

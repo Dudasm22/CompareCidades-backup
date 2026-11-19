@@ -6,6 +6,7 @@ const estado = {
     indicadores: [],          // public.indicadores (ativos), na ordem da tabela
     estados: [],              // public.estados (UFs)
     parametros: null,         // configuracoes.parametros_calculo
+    coletaIaAtiva: false,     // configuracoes.coleta_ia_ativa (false → indicadores da IA mostram "em breve")
     cidades: { A: null, B: null },  // { id, nome, uf }
     valores: {}               // municipio_id -> { chave_indicador: linha de public.valores }
 };
@@ -18,7 +19,7 @@ async function carregarCatalogo() {
           .select('id,chave,nome,unidade,bloco,subbloco,ordem,origem,tipo,comparavel,calculo')
           .order('ordem'),
         sb.from('estados').select('id,sigla,nome').order('sigla'),
-        sb.from('configuracoes').select('valor').eq('chave', 'parametros_calculo').maybeSingle()
+        sb.from('configuracoes').select('chave,valor').in('chave', ['parametros_calculo', 'coleta_ia_ativa'])
     ]);
     if (ind.error) throw ind.error;
     if (est.error) throw est.error;
@@ -28,12 +29,14 @@ async function carregarCatalogo() {
     estado.indicadores.forEach(i => indicadorPorId.set(i.id, i));
     estado.estados = est.data || [];
 
-    if (par.error || !par.data) {
+    const conf = Object.fromEntries((par.error ? [] : par.data || []).map(c => [c.chave, c.valor]));
+    if (!conf.parametros_calculo) {
         console.warn('CompareCidades: parâmetros do questionário (configuracoes.parametros_calculo) não encontrados — os Gastos Estimados ficam em branco.');
         estado.parametros = null;
     } else {
-        estado.parametros = par.data.valor;
+        estado.parametros = conf.parametros_calculo;
     }
+    estado.coletaIaAtiva = conf.coleta_ia_ativa === true;
     estado.carregado = true;
 }
 
