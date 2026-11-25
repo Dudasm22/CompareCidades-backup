@@ -11,19 +11,22 @@ Requisito: Node 18 ou mais novo, sem `npm install`.
 | `ibge-sedes.js` | IBGE — Localidades do Brasil (shapefile) | coordenadas → `capNome`, `capKm`, `cidades_proximas` | `ibge_sedes.sql` |
 | `anatel-ddd.js` | Anatel — PGCN.csv | `ddd` | `anatel_ddd.sql` |
 | `tse-prefeitos.js` | TSE — candidatos eleitos + tabela TSE→IBGE | `prefeito` | `tse_prefeitos.sql` |
-| `tesouro-capag.js` | Tesouro — CAPAG Municípios (endividamento DC ÷ RCL e nota) | `divida_publica` | `tesouro_capag.sql` |
+| `tesouro-capag.js` ✋ | Tesouro — CAPAG Municípios (endividamento DC ÷ RCL e nota) | `divida_publica` | `tesouro_capag.sql` |
 | `datasus-vitais.js` | DATASUS TabNet — SINASC e SIM (último ano definitivo) | `natal`, `mort`, `hom` | `datasus_vitais.sql` |
 | `cnes-hospitais.js` | DATASUS — CNES (cadastro de estabelecimentos) | `hospPub`, `hospPriv` | `cnes_hospitais.sql` |
 | `inep-ideb.js` | INEP — IDEB anos iniciais, rede pública | `ideb` | `inep_ideb.sql` |
 | `inep-escolas.js` | INEP — Censo Escolar (só a tabela de escolas, por HTTP Range) | `escPub`, `escPriv` | `inep_escolas.sql` |
 | `inep-superior.js` | INEP — Censo da Educação Superior (só o cadastro de cursos) | `facPub`, `facPriv` | `inep_superior.sql` |
-| `sinisa-esgoto.js` | SINISA (Min. das Cidades) — IES0001 | `san` | `sinisa_esgoto.sql` |
+| `sinisa-esgoto.js` ✋ | SINISA (Min. das Cidades) — IES0001 | `san` | `sinisa_esgoto.sql` |
 | `ibge-munic.js` | IBGE — MUNIC (guarda municipal; bibliotecas) | `efet`, `bib` | `ibge_munic.sql` |
 | `ancine-cinemas.js` | ANCINE — salas e complexos | `cine` | `ancine_cinemas.sql` |
 | `anac-aeroportos.js` | ANAC — aeródromos públicos + VRA (12 meses) | `aero` | `anac_aeroportos.sql` |
 | `inmet-clima.js` | INMET — Normais 1991–2020 | `climPri`, `climVer`, `climOut`, `climInv` | `inmet_clima.sql` |
-| `anp-combustiveis.js` | ANP — preços mensais por município (**parcial**, ~420 municípios) | `cGas`, `cAlc` | `anp_combustiveis.sql` |
+| `anp-combustiveis.js` ✋ | ANP — preços mensais por município (**parcial**, ~420 municípios) | `cGas`, `cAlc` | `anp_combustiveis.sql` |
 | `dieese-cesta.js` | DIEESE — cesta básica (**parcial**, capitais) | `cCesta` | `dieese_cesta.sql` |
+
+✋ = gerado no **seu computador** (runner do GitHub instalado nele, veja abaixo): o gov.br corta a
+conexão vinda dos servidores do GitHub, que ficam nos EUA.
 
 Todos descobrem sozinhos a versão mais recente da fonte. Rodar de novo sem novidade
 não grava nada: o banco registra "sem novidade" em `execucoes` e em `fontes_dados`.
@@ -41,11 +44,56 @@ Os scripts os usam automaticamente.
 muitos downloads seguidos e devolvem uma página "Request Rejected". O script falha com essa
 mensagem; basta rodar de novo mais tarde (o workflow tenta todo mês).
 
+## Tesouro, SINISA e ANP: runner do GitHub no seu computador (grátis)
+
+Os servidores do gov.br (Tesouro Transparente, Ministério das Cidades, ANP) cortam a conexão vinda
+do GitHub Actions, que roda nos EUA. Para continuar automático e sem custo, o workflow tem um job
+que roda **no seu computador** (no Brasil) só para **baixar e gerar** os `.sql` dessas 3 fontes —
+ele precisa apenas do Node e **não usa a senha do banco**. Um segundo job, no GitHub, aplica os
+`.sql` no banco com o secret, como nas outras fontes.
+
+### Instalar o runner (uma vez, ~10 minutos)
+
+1. GitHub → repositório → **Settings → Actions → Runners → New self-hosted runner** →
+   escolha **Windows** e **x64**.
+2. Abra o **PowerShell como administrador** (menu Iniciar → digite PowerShell → botão direito →
+   *Executar como administrador*) e rode, **na ordem**, os comandos que a página mostra em
+   *Download* (cria `C:actions-runner`, baixa e extrai o runner).
+3. Rode o comando de *Configure* que a página mostra (`./config.cmd --url … --token …`; o token
+   vale por 1 hora). Nas perguntas:
+   - *runner group*, *name*, *labels* e *work folder*: só **Enter** (o padrão serve; o rótulo
+     `Windows` já vem junto);
+   - **Would you like to run the runner as service? → Y** (assim ele liga sozinho com o Windows,
+     mesmo sem você entrar na conta);
+   - conta do serviço: **Enter** (NETWORK SERVICE).
+4. Volte em **Settings → Actions → Runners**: o runner aparece como **Idle** (verde).
+
+Pronto. Requisitos: Node instalado para todos os usuários (o instalador padrão do nodejs.org já faz
+isso) e o computador **ligado com internet em algum momento depois do dia 6** — o job espera na
+fila até 24 h. Repositório **privado** (é o caso): runner no próprio PC só é seguro em repositório
+privado.
+
+Se o computador ficar desligado, o resumo do job "Gov.br — aplicar no banco" mostra ❌ com
+"não chegou — o computador estava desligado"; aí é só clicar em **Run workflow** quando ligar
+(ou usar o plano B abaixo). Ao rodar pelo botão dá para desmarcar "Rodar também Tesouro, SINISA e
+ANP" se o computador não estiver disponível.
+
+### Plano B: na mão (sem o runner)
+
+```powershell
+node scripts/cargas-manuais.js
+```
+Ele roda os 3 scripts e gera **um único arquivo**, `supabase/cargas/cargas_manuais.sql` (~1 MB).
+Abra no VS Code, copie tudo (Ctrl+A, Ctrl+C), cole no **SQL Editor** do Supabase e clique em **Run**.
+
+Frequência real: ANP todo mês; Tesouro CAPAG ~3x por ano; SINISA 1x por ano. Rodar todo mês
+é seguro: o que não mudou fica "sem novidade" e não grava nada.
+
 ## Automático: GitHub Actions (todo dia 6)
 
 O workflow [`.github/workflows/dados-abertos.yml`](../.github/workflows/dados-abertos.yml) roda
-todos os scripts acima todo **dia 6 às 06:00 UTC (03:00 em Brasília)**, depois do pg_cron do dia 5,
-aplica cada `.sql` no banco com `psql` e, no fim, chama `public.finalizar_cargas()` (rankings e
+os scripts acima todo **dia 6 às 06:00 UTC (03:00 em Brasília)**, depois do pg_cron do dia 5,
+aplica cada `.sql` no banco com `psql` (os ✋ são gerados no seu computador, veja acima) e, no fim, chama `public.finalizar_cargas()` (rankings e
 liberação de valores gratuitos desatualizados). Se um script falhar, os outros rodam mesmo assim e
 o job termina como **falha** no fim (o GitHub avisa por e-mail). O resumo do job mostra, por
 fonte: status, período, municípios e alterados.

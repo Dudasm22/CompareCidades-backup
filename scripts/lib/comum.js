@@ -87,6 +87,10 @@ async function comNovasTentativas(url, acao) {
     }
 }
 
+// Como baixar(), mas com novas tentativas em falha de rede; devolve a resposta com qualquer status
+// (para quem precisa tratar 404 como "não existe", ex.: procurar a edição mais recente).
+const baixarTentando = (url, opcoes = {}) => comNovasTentativas(url, () => baixar(url, opcoes));
+
 async function baixarOk(url, opcoes = {}) {
     const r = await comNovasTentativas(url, () => baixar(url, opcoes));
     const esperado = opcoes.intervalo ? 206 : 200;
@@ -429,5 +433,5 @@ function jsonSql(dados) {
 }
 function textoSql(t) { return t == null ? 'null' : `'${String(t).replace(/'/g, "''")}'`; }
 
-module.exports = { argArquivo, baixar, baixarOk, existe, zipRemoto, linhasDoBuffer, dataDoCabecalho, lerZip, lerXlsx, linhaCsv, lerCsv, lerDbf,
+module.exports = { argArquivo, baixar, baixarTentando, baixarOk, existe, zipRemoto, linhasDoBuffer, dataDoCabecalho, lerZip, lerXlsx, linhaCsv, lerCsv, lerDbf,
     nomeProprio, normalizarNome, municipiosIbge, siglaUf, gravarSql, jsonSql, textoSql, SAIDA };

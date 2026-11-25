@@ -11,7 +11,7 @@
 //
 // Uso: node scripts/sinisa-esgoto.js            (ou --arquivo planilhas.zip)
 'use strict';
-const { argArquivo, baixar, baixarOk, lerZip, lerXlsx, gravarSql, jsonSql, textoSql } = require('./lib/comum');
+const { argArquivo, baixarTentando, baixarOk, lerZip, lerXlsx, gravarSql, jsonSql, textoSql } = require('./lib/comum');
 
 const BASE = 'https://www.gov.br/cidades/pt-br/acesso-a-informacao/acoes-e-programas/saneamento/sinisa/resultados-sinisa';
 const CAB = { Referer: 'https://www.gov.br/cidades/pt-br' };
@@ -25,7 +25,7 @@ const CAB = { Referer: 'https://www.gov.br/cidades/pt-br' };
         const atual = new Date().getFullYear();
         for (let a = atual + 1; a >= atual - 3 && !urlZip; a--) {
             const p = `${BASE}/resultados-sinisa-${a}`;
-            const r = await baixar(p, { cabecalhos: CAB });
+            const r = await baixarTentando(p, { cabecalhos: CAB });
             if (r.status !== 200) continue;
             const links = [...new Set(r.corpo.toString('utf8').match(/https?:\/\/[^"']*SINISA_ESGOTO_Planilhas_\d{4}[^"']*\.zip/g) || [])];
             if (links.length) { urlZip = links.sort().pop(); pagina = p; }

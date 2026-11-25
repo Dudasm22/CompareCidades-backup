@@ -20,9 +20,18 @@ const PAGINA = 'https://www.tesourotransparente.gov.br/ckan/dataset/capag-munici
         url = local; rotulo = require('path').basename(local); corpo = require('fs').readFileSync(local);
     } else {
         const pacote = JSON.parse((await baixarOk(CKAN)).corpo.toString('utf8')).result;
+        // A mais recente é a de maior DATA DE POSIÇÃO no nome ("Capag Municípios 2026 - 01/09/2026").
+        // Não dá para usar a data de criação: o Tesouro às vezes reenvia planilhas antigas.
+        const posicao = r => {
+            const m = String(r.name || '').match(/(\d{2})\/(\d{2})\/(\d{4})/) || String(r.url || '').match(/posicao-(\d{4})-([a-z]{3})/i);
+            if (!m) return '';
+            if (m.length === 4) return `${m[3]}-${m[2]}-${m[1]}`;
+            const mes = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'].indexOf(m[2].toLowerCase()) + 1;
+            return `${m[1]}-${String(mes).padStart(2, '0')}-00`;
+        };
         const rec = pacote.resources
             .filter(r => /xlsx/i.test(r.format || '') || /\.xlsx$/i.test(r.url || ''))
-            .sort((a, b) => String(a.created || a.last_modified).localeCompare(String(b.created || b.last_modified)))
+            .sort((a, b) => posicao(a).localeCompare(posicao(b)) || (a.position ?? 0) - (b.position ?? 0))
             .pop();
         if (!rec) throw new Error('nenhuma planilha xlsx no dataset capag-municipios');
         url = rec.url; rotulo = rec.name.trim();

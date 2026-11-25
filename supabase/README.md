@@ -18,8 +18,10 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 10 | `migrations/20261119000010_automacao_cargas.sql` | IBGE sedes, Anatel e TSE viram automáticas (GitHub Actions, dia 6); origem certa em `execucoes` |
 | 11 | `migrations/20261119000011_dados_abertos_2_estrutura.sql` | leva 2: `coleta_ia_ativa`, rankings configuráveis, `valores.fonte_gratuita` + trava contra a IA, regra de cobertura parcial, fontes novas e catálogo |
 | 12 | `migrations/20261119000012_dados_abertos_2_cargas.sql` | leva 2: cargas IBGE (salário, PIB, desemprego, arborização, esgoto, IDHM), rankings, aeroportos, clima, `finalizar_cargas()` |
+| 13 | `migrations/20261125000013_fontes_manuais_gov.sql` | Tesouro, SINISA e ANP passam a manuais (o gov.br bloqueia o GitHub Actions) |
+| 14 | `migrations/20261125000014_fontes_gov_runner.sql` | Tesouro, SINISA e ANP voltam a automáticas: geradas no seu computador (runner do GitHub) |
 
-As migrations 7 a 12 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10 e a 11 depois).
+As migrations 7 a 14 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10, a 11 e a 14 depois; se rodar a 11, rode a 14 depois).
 
 ## Cargas de dados abertos
 
@@ -35,9 +37,13 @@ select public.carregar_dados_abertos();   -- população, área, idade mediana, 
 `carregar_dados_abertos()` devolve um resumo por fonte (status, período, municípios, erro).
 Para recarregar mesmo sem período novo: `select public.carregar_dados_abertos('manual', true);`
 
-**De arquivo (GitHub Actions, todo dia 6)** — IBGE sedes, Anatel DDD, TSE prefeitos, Tesouro CAPAG,
-DATASUS (SINASC/SIM e CNES), INEP (IDEB, escolas, faculdades), SINISA, IBGE MUNIC, ANCINE, ANAC,
-INMET, ANP e DIEESE (lista completa em `scripts/README.md`); no fim, `finalizar_cargas()`. O workflow `.github/workflows/dados-abertos.yml` roda os scripts de `scripts/`
+**De arquivo (GitHub Actions, todo dia 6)** — IBGE sedes, Anatel DDD, TSE prefeitos,
+DATASUS (SINASC/SIM e CNES), INEP (IDEB, escolas, faculdades), IBGE MUNIC, ANCINE, ANAC,
+INMET e DIEESE (lista completa em `scripts/README.md`); no fim, `finalizar_cargas()`.
+
+**Tesouro CAPAG, SINISA e ANP** — o gov.br corta a conexão vinda do GitHub (EUA): o mesmo workflow as
+gera no **seu computador** (runner do GitHub instalado nele, grátis) e aplica no banco. Instalação e
+plano B (`node scripts/cargas-manuais.js` + colar no SQL Editor) em `scripts/README.md`. O workflow `.github/workflows/dados-abertos.yml` roda os scripts de `scripts/`
 e aplica os `.sql` gerados com `psql`. Precisa de um secret no GitHub:
 
 1. Supabase → **Connect** → **Session pooler** → copie a URI
