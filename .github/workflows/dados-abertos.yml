@@ -65,6 +65,10 @@ jobs:
           PGSSLMODE: require
           CC_ORIGEM: ${{ github.event_name == 'schedule' && 'agendada' || 'manual' }}
         run: |
+          # O GitHub roda o passo com "bash -e": qualquer comando com erro encerraria o loop
+          # e as fontes seguintes ficariam "não rodou". +e desliga isso; o resultado de cada
+          # fonte é tratado abaixo (codigo=$? e if psql …) e quem decide a falha é o resumo.
+          set +e
           set -uo pipefail
           mkdir -p resultados
           # script:arquivo .sql (o arquivo pode trazer mais de uma fonte, ex.: ibge_munic)

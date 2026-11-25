@@ -61,15 +61,34 @@ function baixar(url, { metodo = 'GET', limite = 5, cabecalhos = {}, intervalo = 
     });
 }
 
-async function baixarOk(url, opcoes = {}) {
-    let r;
-    for (let tentativa = 1; ; tentativa++) {
-        try { r = await baixar(url, opcoes); break; }
+// Falhas de rede passageiras que valem nova tentativa. Olha o código e a mensagem
+// (no Node 20+, "connect ECONNREFUSED" pode vir num AggregateError com mensagem vazia).
+const ERROS_REDE = /ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EAI_AGAIN|EPIPE|socket hang up|tempo esgotado/i;
+function falhaDeRede(e) {
+    const partes = [e && e.code, e && e.message, ...((e && e.errors) || []).map(x => `${x.code} ${x.message}`)];
+    return ERROS_REDE.test(partes.filter(Boolean).join(' '));
+}
+// Espera entre as tentativas: 5 s, 15 s, 30 s (4 tentativas no total)
+const ESPERAS_MS = [5000, 15000, 30000];
+const descricaoErro = e => [e && e.code, e && e.message].filter(Boolean).join(' ') || String(e);
+
+async function comNovasTentativas(url, acao) {
+    for (let tentativa = 0; ; tentativa++) {
+        try { return await acao(); }
         catch (e) {
-            if (tentativa >= 3 || !/ECONNRESET|ETIMEDOUT|EPIPE|socket hang up|tempo esgotado/i.test(e.message)) throw e;
-            await new Promise(ok => setTimeout(ok, 3000 * tentativa));
+            if (tentativa >= ESPERAS_MS.length || !falhaDeRede(e)) {
+                if (!e.message) e.message = descricaoErro(e);
+                if (falhaDeRede(e)) e.message = `${descricaoErro(e)} em ${url} (depois de ${tentativa + 1} tentativas)`;
+                throw e;
+            }
+            console.warn(`  rede: ${descricaoErro(e)} em ${url} — nova tentativa em ${ESPERAS_MS[tentativa] / 1000} s`);
+            await new Promise(ok => setTimeout(ok, ESPERAS_MS[tentativa]));
         }
     }
+}
+
+async function baixarOk(url, opcoes = {}) {
+    const r = await comNovasTentativas(url, () => baixar(url, opcoes));
     const esperado = opcoes.intervalo ? 206 : 200;
     verificarBloqueio(r, url);
     if (r.status !== esperado) throw new Error(`HTTP ${r.status} em ${url}`);
@@ -87,15 +106,10 @@ function verificarBloqueio(r, url) {
 
 // O arquivo existe? (HEAD, com novas tentativas se a conexão cair)
 async function existe(url) {
-    for (let tentativa = 1; tentativa <= 3; tentativa++) {
-        try {
-            // GET de 1 byte em vez de HEAD: assim dá para ver se veio o arquivo ou uma página de bloqueio
-            const r = await baixar(url, { intervalo: [0, 0] });
-            verificarBloqueio(r, url);
-            return (r.status === 206 || r.status === 200) && !/text\/html/i.test(String(r.headers['content-type'] || ''));
-        }
-        catch (e) { if (tentativa === 3) throw e; await new Promise(ok => setTimeout(ok, 2000 * tentativa)); }
-    }
+    // GET de 1 byte em vez de HEAD: assim dá para ver se veio o arquivo ou uma página de bloqueio
+    const r = await comNovasTentativas(url, () => baixar(url, { intervalo: [0, 0] }));
+    verificarBloqueio(r, url);
+    return (r.status === 206 || r.status === 200) && !/text\/html/i.test(String(r.headers['content-type'] || ''));
 }
 
 // Zip remoto grande: lê só o diretório central (fim do arquivo) e depois baixa
