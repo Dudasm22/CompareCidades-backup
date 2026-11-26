@@ -65,10 +65,41 @@ function celulaGasto(v, faltando) {
     return formatarReal(v);
 }
 
+// Resumo ao vivo no fim do questionário: total mensal de cada cidade e o que ficou sem preço.
+// (O detalhe item a item fica no bloco "Gastos Estimados", no fim da tabela.)
+const NOMES_GASTOS = {
+    aluguel: 'aluguel', agua: 'água', energia: 'energia', internet: 'internet',
+    comb_carros: 'combustível do carro', ipva_seg: 'IPVA e seguro', comb_motos: 'combustível da moto',
+    transp_pub: 'transporte público', escola: 'escola', faculdade: 'faculdade',
+    mercado: 'mercado', restaurante: 'restaurante', plano_saude: 'plano de saúde'
+};
+function atualizarResumoGastos(cidades) {
+    const box = document.getElementById('resumoGastos');
+    if (!box) return;
+    if (!cidades.length) { box.innerHTML = 'Escolha uma cidade no topo da página para ver o total estimado.'; return; }
+    if (cidades.some(c => !c.gastos)) { box.innerHTML = 'Os parâmetros do cálculo ainda não foram carregados.'; return; }
+    const linhas = cidades.map(({ cidade, gastos }) => {
+        const faltam = Object.keys(NOMES_GASTOS).filter(k => gastos[k] === null).map(k => NOMES_GASTOS[k]);
+        const aviso = faltam.length
+            ? `<span class="block text-[11px] text-amber-700 mt-0.5">Parcial — ainda sem preço nesta cidade: ${escaparHtml(faltam.join(', '))}.</span>`
+            : '';
+        return `<div><span class="font-bold text-slate-800">${escaparHtml(rotuloCidade(cidade))}:</span>
+            <span class="font-black text-indigo-700 text-sm">${formatarReal(gastos.gastoTotal)}</span><span class="text-slate-400"> /mês</span>${aviso}</div>`;
+    }).join('');
+    box.innerHTML = `<div class="flex items-center justify-between gap-3 mb-2">
+            <span class="font-black text-slate-700 uppercase tracking-wide"><i class="fa-solid fa-calculator text-indigo-500 mr-1"></i> Total mensal estimado</span>
+            <button type="button" onclick="document.getElementById('blocoGastos')?.scrollIntoView({behavior:'smooth', block:'start'})"
+                class="text-indigo-600 font-bold hover:underline cursor-pointer">ver detalhes <i class="fa-solid fa-arrow-down text-[10px]"></i></button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${linhas}</div>
+        <p class="text-[10px] text-slate-400 mt-2">Atualiza enquanto você preenche. Preços que ainda não temos ficam de fora da soma.</p>`;
+}
+
 function inicializarTabelaMestre() {
     const corpo = document.getElementById("tblCorpoMestre");
     const A = estado.cidades.A;
     const B = modoAtual === 2 ? estado.cidades.B : null;
+    if (!A || !estado.carregado || estado.erro) atualizarResumoGastos([]);
 
     document.getElementById("lblHeaderA").innerText = A ? rotuloCidade(A) : 'Cidade A';
     document.getElementById("lblHeaderB").innerText = estado.cidades.B ? rotuloCidade(estado.cidades.B) : 'Cidade B';
@@ -83,6 +114,7 @@ function inicializarTabelaMestre() {
     const quest = obterQuestionario();
     const gastosA = params ? calcularGastosEstimados(valoresA, quest, params) : null;
     const gastosB = params && B ? calcularGastosEstimados(valoresB, quest, params) : null;
+    atualizarResumoGastos([{ cidade: A, gastos: gastosA }].concat(B ? [{ cidade: B, gastos: gastosB }] : []));
 
     const html = [];
     let ultimoBloco = "", ultimoSubbloco = "";
@@ -93,7 +125,8 @@ function inicializarTabelaMestre() {
             ultimoBloco = ind.bloco;
             ultimoSubbloco = "";
             const cor = ultimoBloco==="Informações Gerais"?"bg-indigo-950":(ultimoBloco==="Custos"?"bg-amber-700":"bg-emerald-900");
-            html.push(`<tr class="${cor} text-white font-black text-xs uppercase tracking-wider"><td colspan="7" class="p-3 pl-6">${escaparHtml(ultimoBloco)}</td></tr>`);
+            const idBloco = ultimoBloco === "Gastos Estimados" ? ' id="blocoGastos" style="scroll-margin-top:7rem"' : '';
+            html.push(`<tr${idBloco} class="${cor} text-white font-black text-xs uppercase tracking-wider"><td colspan="7" class="p-3 pl-6">${escaparHtml(ultimoBloco)}</td></tr>`);
         }
         const chaveGrupo = `${ind.bloco}__${ind.subbloco}`;
         if (ind.subbloco !== ultimoSubbloco) {

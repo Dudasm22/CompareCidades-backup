@@ -43,7 +43,8 @@ function numeroDoValor(v) {
 
 // ===================== QUESTIONÁRIO =====================
 function obterQuestionario() {
-    const n = id => parseInt(document.getElementById(id)?.value||0)||0;
+    // número inteiro >= 0 (campo vazio ou negativo vira 0)
+    const n = id => Math.max(0, parseInt(document.getElementById(id)?.value||0)||0);
     return {
         adultos:n('q_adultos'), c3:n('q_c3'), c9:n('q_c9'), c14:n('q_c14'),
         c18:n('q_c18'), adol:n('q_adol'), idoso:n('q_idoso'),

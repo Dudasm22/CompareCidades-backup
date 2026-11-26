@@ -459,12 +459,12 @@
             </div>
             <i id="iconoQ" class="fa-solid fa-chevron-down text-slate-400 transition-transform text-sm"></i>
         </button>
-        <div id="painelQuestionario" class="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-xs">
+        <div id="painelQuestionario" class="border-t border-slate-100 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 text-xs">
 
             <!-- FAMÍLIA -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                 <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-users text-indigo-500"></i> Família</h4>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-2 gap-2 items-end">
                     <div><label class="text-slate-500 font-bold block mb-0.5">Adultos</label><input type="number" id="q_adultos" value="2" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center font-bold focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤3a</label><input type="number" id="q_c3" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Crianças ≤9a</label><input type="number" id="q_c9" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
@@ -480,6 +480,7 @@
                 <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-house text-amber-500"></i> Moradia</h4>
                 <div><label class="text-slate-500 font-bold block mb-0.5">Tipo de imóvel</label>
                 <select id="q_moradia" onchange="inicializarTabelaMestre()" class="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-indigo-400 focus:outline-none">
+                    <option value="cCasa1">Aluguel — Casa 1 Quarto</option>
                     <option value="cCasa2">Aluguel — Casa 2 Quartos</option>
                     <option value="cCasa3">Aluguel — Casa 3 Quartos</option>
                     <option value="cApto2" selected>Aluguel — Apto 2 Quartos</option>
@@ -498,7 +499,7 @@
             <!-- MOBILIDADE -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                 <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-car text-slate-500"></i> Mobilidade</h4>
-                <div class="grid grid-cols-2 gap-x-2 gap-y-2">
+                <div class="grid grid-cols-2 gap-x-2 gap-y-2 items-end">
                     <div class="col-span-2"><p class="text-[10px] font-bold text-slate-400 uppercase">Carros</p></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Quantidade</label><input type="number" id="q_carros" value="1" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">KM / mês</label><input type="number" id="q_km_carro" value="1200" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
@@ -512,7 +513,7 @@
             <!-- EDUCAÇÃO -->
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                 <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-graduation-cap text-emerald-600"></i> Educação</h4>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-2 gap-2 items-end">
                     <div><label class="text-slate-500 font-bold block mb-0.5">Pré-Escola</label><input type="number" id="q_edu_pre" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Fundamental</label><input type="number" id="q_edu_fund" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Ensino Médio</label><input type="number" id="q_edu_medio" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
@@ -524,7 +525,7 @@
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
                 <h4 class="font-black text-slate-700 uppercase tracking-wide pb-2 border-b border-slate-200 flex items-center gap-1.5"><i class="fa-solid fa-heart-pulse text-red-500"></i> Plano de Saúde</h4>
                 <p class="text-[10px] text-slate-400">Quantas pessoas de cada faixa terão plano?</p>
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-2 gap-2 items-end">
                     <div><label class="text-slate-500 font-bold block mb-0.5">Adultos</label><input type="number" id="q_ps_adulto" value="2" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤3a</label><input type="number" id="q_ps_c3" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
                     <div><label class="text-slate-500 font-bold block mb-0.5">Criança ≤9a</label><input type="number" id="q_ps_c9" value="0" min="0" oninput="inicializarTabelaMestre()" class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-center focus:ring-1 focus:ring-indigo-400 focus:outline-none"></div>
@@ -535,7 +536,12 @@
                 </div>
             </div>
 
-        </div><!-- fim do grid questionário -->
+        </div><!-- RESULTADO (atualiza enquanto digita; preenchido por atualizarResumoGastos em js/tabela.js) -->
+            <div id="resumoGastos" class="col-span-full bg-indigo-50 border border-indigo-100 rounded-xl p-4 text-xs text-slate-600">
+                Escolha uma cidade no topo da página para ver o total estimado.
+            </div>
+
+        <!-- fim do grid questionário -->
     </div>
 </section>
 
