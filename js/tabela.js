@@ -182,11 +182,92 @@ async function aoMudarSelecao() {
     }
 }
 
+// ===================== EXPORTAR (.xlsx) =====================
+// Gera um .xlsx de verdade com o SheetJS (carregado no index.html). Antes era o HTML da
+// tabela salvo como .xls, e o Excel avisava "formato e extensão não correspondem".
+// Monta a planilha a partir dos dados (não da tela): inclui grupos recolhidos, sai sem
+// ícones e com números de verdade (dá para somar/ordenar no Excel).
+
+// Valor de uma célula: número quando o banco tem número puro; senão o texto exibido; vazio sem valor
+function valorPlanilha(v, ind) {
+    if (!v || v.status !== 'publicado') return '';
+    if ((v.valor_exibicao == null || v.valor_exibicao === '') && v.valor_num != null && v.valor_num !== '') {
+        const n = Number(v.valor_num);
+        if (!isNaN(n)) return n;
+    }
+    const t = textoDoValor(v, ind);
+    return t === '—' ? '' : t;
+}
+
 function exportarTabelaParaExcel() {
-    const tabela = document.getElementById("tabelaMestreDados");
-    const blob = new Blob([tabela.outerHTML],{type:"application/vnd.ms-excel;charset=utf-8;"});
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.setAttribute("download","Comparativo_Mestre_Cidades.xls");
-    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    if (typeof XLSX === 'undefined') { alert('Não foi possível carregar o gerador de Excel. Recarregue a página e tente de novo.'); return; }
+    const A = estado.cidades.A;
+    if (!estado.carregado || !A) { alert('Escolha uma cidade no topo da página antes de exportar.'); return; }
+    const B = modoAtual === 2 ? estado.cidades.B : null;
+
+    const valoresA = estado.valores[A.id] || {};
+    const valoresB = B ? (estado.valores[B.id] || {}) : {};
+    const params = estado.parametros;
+    const quest = obterQuestionario();
+    const gastosA = params ? calcularGastosEstimados(valoresA, quest, params) : null;
+    const gastosB = params && B ? calcularGastosEstimados(valoresB, quest, params) : null;
+
+    const cab = ['Bloco', 'Grupo', 'Indicador', 'Unidade', rotuloCidade(A)];
+    if (B) cab.push(rotuloCidade(B), 'Diferença (B − A)', 'Diferença %');
+    cab.push(`Fonte — ${A.nome}`, `Referência — ${A.nome}`);
+    if (B) cab.push(`Fonte — ${B.nome}`, `Referência — ${B.nome}`);
+    const linhas = [cab];
+    const colDif = B ? 6 : -1, colPct = B ? 7 : -1;
+
+    const fonte = v => (v && v.status === 'publicado') ? (v.fonte_nome || '') : '';
+    const refer = v => (v && v.status === 'publicado' && v.data_referencia) ? formatarData(v.data_referencia) : '';
+
+    estado.indicadores.forEach(ind => {
+        let a, b, vA = null, vB = null;
+        if (ind.origem === 'calculado') {
+            a = gastosA ? (gastosA[ind.calculo] ?? 0) : '';
+            b = gastosB ? (gastosB[ind.calculo] ?? 0) : '';
+        } else {
+            vA = valoresA[ind.chave]; vB = valoresB[ind.chave];
+            a = valorPlanilha(vA, ind);
+            b = B ? valorPlanilha(vB, ind) : '';
+        }
+        const linha = [ind.bloco, ind.subbloco, ind.nome, ind.unidade || '', a];
+        if (B) {
+            let dif = '', pct = '';
+            const nA = typeof a === 'number' ? a : paraNumeroGenerico(a);
+            const nB = typeof b === 'number' ? b : paraNumeroGenerico(b);
+            if ((ind.origem === 'calculado' || ind.comparavel) && a !== '' && b !== '' && !isNaN(nA) && !isNaN(nB)) {
+                dif = Math.round((nB - nA) * 100) / 100;
+                if (nA !== 0) pct = (nB - nA) / Math.abs(nA);
+            }
+            linha.push(b, dif, pct);
+        }
+        linha.push(fonte(vA), refer(vA));
+        if (B) linha.push(fonte(vB), refer(vB));
+        linhas.push(linha);
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet(linhas);
+    // formatos: números com separador de milhar; diferença % como porcentagem
+    const faixa = XLSX.utils.decode_range(ws['!ref']);
+    for (let r = 1; r <= faixa.e.r; r++) {
+        for (let c = 4; c <= (B ? 7 : 4); c++) {
+            const cel = ws[XLSX.utils.encode_cell({ r, c })];
+            if (!cel || cel.t !== 'n') continue;
+            cel.z = c === colPct ? '0.00%' : (c === colDif ? '+#,##0.00;-#,##0.00;0' : '#,##0.##');
+        }
+    }
+    const larguras = [14, 22, 34, 10, 18];
+    if (B) larguras.push(18, 16, 12);
+    larguras.push(30, 12);
+    if (B) larguras.push(30, 12);
+    ws['!cols'] = larguras.map(wch => ({ wch }));
+    ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 0, c: cab.length - 1 } }) };
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Comparativo');
+    const nomeArq = (B ? `Comparativo_${A.nome}_x_${B.nome}` : `Dados_${A.nome}`)
+        .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_]+/g, '_') + '.xlsx';
+    XLSX.writeFile(wb, nomeArq);
 }
