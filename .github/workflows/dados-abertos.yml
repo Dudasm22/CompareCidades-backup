@@ -110,17 +110,19 @@ jobs:
       - name: Baixar o repositório
         uses: actions/checkout@v5
 
+      # shell cmd (e não powershell): o Windows bloqueia scripts .ps1 por padrão
+      # (ExecutionPolicy), e o GitHub roda cada passo powershell como um .ps1
       - name: Conferir o Node do computador
-        shell: powershell
+        shell: cmd
         run: node --version
 
       - name: Gerar Tesouro, SINISA e ANP
-        shell: powershell
+        shell: cmd
+        # 0 = as 3 geraram; 2 = alguma falhou (as outras seguem); 1 = nenhuma gerou
         run: |
           node scripts/cargas-manuais.js
-          # 0 = as 3 geraram; 2 = alguma falhou (as outras seguem); 1 = nenhuma gerou
-          if ($LASTEXITCODE -eq 1) { Write-Host "::warning::Nenhuma fonte do gov.br gerou o .sql" }
-          exit 0
+          if %ERRORLEVEL% EQU 1 echo ::warning::Nenhuma fonte do gov.br gerou o .sql
+          exit /b 0
 
       - name: Enviar os .sql para o próximo job
         uses: actions/upload-artifact@v4

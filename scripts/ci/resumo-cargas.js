@@ -70,7 +70,7 @@ for (const fonte of fontes) {
 const nadaRodou = fontes.every(f => !ler(`${f}.estado`).trim());
 const rodape = nadaRodou
     ? '**Nenhuma fonte rodou** — o job parou antes. Veja o passo "Conferir o secret e esconder os dados da conexão no log" (secret SUPABASE_DB_URL ausente ou em formato errado).'
-    : falhou ? '**Alguma fonte falhou** — veja o log do passo "Rodar os scripts e aplicar no banco".'
+    : falhou ? '**Alguma fonte falhou** — veja o log do passo anterior (aplicar no banco) e a coluna Erro acima.'
              : 'Todas as fontes rodaram. "sem novidade" = o período publicado não mudou.';
 
 const md = [
