@@ -1,16 +1,117 @@
 // ===================== BANNERS =====================
-function salvarBanner(pos) {
+// Tabela public.banners (uma linha por espaço) + configuracoes.adsense (ID de editor).
+// Em cada espaço vale, nesta ordem:
+//   1. anúncio direto (imagem + link) ativo e dentro do período;
+//   2. Google AdSense, se o espaço tem adsense_slot e o site tem o ID de editor;
+//   3. anúncio de demonstração (enquanto nada foi configurado no espaço).
+const POSICOES_BANNER = ['topo', 'esq', 'dir', 'rod'];
+const NOMES_BANNER = { topo: 'Topo', esq: 'Esquerdo', dir: 'Direito', rod: 'Rodapé' };
+const RE_ADSENSE_CLIENTE = /^ca-pub-\d{10,20}$/;
+const RE_ADSENSE_SLOT = /^\d{6,20}$/;
+const RE_URL = /^https?:\/\/\S+$/i;
+
+async function lerBannersDoBanco() {
+    if (!sb) return { linhas: {}, cliente: null };
+    const [b, c] = await Promise.all([
+        sb.from('banners').select('posicao,imagem_url,link,alt,ativo,inicio,fim,adsense_slot'),
+        sb.from('configuracoes').select('valor').eq('chave', 'adsense').maybeSingle()
+    ]);
+    const linhas = {};
+    (b.data || []).forEach(r => { linhas[r.posicao] = r; });
+    const cliente = c.data?.valor?.cliente;
+    return { linhas, cliente: RE_ADSENSE_CLIENTE.test(cliente || '') ? cliente : null };
+}
+
+function mensagemBanner(texto, ok) {
+    const fb = document.getElementById('bannerFeedback');
+    if (!fb) return;
+    fb.className = 'mt-4 text-xs font-bold rounded-lg px-4 py-3 flex items-center gap-2 border ' +
+        (ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-600');
+    fb.innerHTML = `<i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${escaparHtml(texto)}`;
+    clearTimeout(mensagemBanner._t);
+    if (ok) mensagemBanner._t = setTimeout(() => fb.classList.add('hidden'), 4000);
+}
+
+// Painel: preenche os campos com o que está no banco
+async function carregarBannersAdmin() {
     try {
-        const img = document.getElementById(`b_${pos}_img`).value.trim();
-        const link = document.getElementById(`b_${pos}_link`).value.trim();
-        const alt = document.getElementById(`b_${pos}_alt`).value.trim();
-        const ativo = document.getElementById(`b_${pos}_ativo`).checked;
-        localStorage.setItem(`banner_${pos}`, JSON.stringify({img,link,alt,ativo}));
+        const { linhas, cliente } = await lerBannersDoBanco();
+        const campoCliente = document.getElementById('adsenseCliente');
+        if (campoCliente) campoCliente.value = cliente || '';
+        for (const pos of POSICOES_BANNER) {
+            let r = linhas[pos] || {};
+            // banner salvo pela versão antiga (só neste navegador): traz para o formulário
+            if (!r.imagem_url) {
+                try {
+                    const antigo = JSON.parse(localStorage.getItem(`banner_${pos}`) || 'null');
+                    if (antigo && antigo.img) r = { ...r, imagem_url: antigo.img, link: antigo.link, alt: antigo.alt, ativo: antigo.ativo };
+                } catch (e) {}
+            }
+            document.getElementById(`b_${pos}_img`).value = r.imagem_url || '';
+            document.getElementById(`b_${pos}_link`).value = r.link || '';
+            document.getElementById(`b_${pos}_alt`).value = r.alt || '';
+            document.getElementById(`b_${pos}_ativo`).checked = !!r.ativo;
+            document.getElementById(`b_${pos}_adslot`).value = r.adsense_slot || '';
+        }
+    } catch (e) {
+        mensagemBanner('Não foi possível carregar os banners do banco.', false);
+    }
+}
+
+async function salvarBanner(pos) {
+    const img = document.getElementById(`b_${pos}_img`).value.trim();
+    const link = document.getElementById(`b_${pos}_link`).value.trim();
+    const alt = document.getElementById(`b_${pos}_alt`).value.trim();
+    const ativo = document.getElementById(`b_${pos}_ativo`).checked;
+    const slot = document.getElementById(`b_${pos}_adslot`).value.replace(/\s/g, '');
+    const nome = 'Banner ' + NOMES_BANNER[pos];
+
+    if (img && !RE_URL.test(img)) return mensagemBanner(`${nome}: a URL da imagem precisa começar com https://`, false);
+    if (link && !RE_URL.test(link)) return mensagemBanner(`${nome}: o link de destino precisa começar com https://`, false);
+    if (ativo && !img) return mensagemBanner(`${nome}: para ativar o anúncio direto, informe a URL da imagem.`, false);
+    if (slot && !RE_ADSENSE_SLOT.test(slot)) return mensagemBanner(`${nome}: o ID do bloco do AdSense tem só números (ex.: 1234567890).`, false);
+
+    try {
+        const { data, error } = await sb.from('banners').upsert({
+            posicao: pos, imagem_url: img || null, link: link || null, alt: alt || null,
+            ativo, adsense_slot: slot || null
+        }, { onConflict: 'posicao' }).select('posicao');
+        if (error) throw new Error(error.message);
+        if (!data || !data.length) throw new Error('sem permissão de administrador');
+        try { localStorage.removeItem(`banner_${pos}`); } catch (e) {}
+        mensagemBanner(`${nome} salvo — já aparece para todos os visitantes.`, true);
         renderizarBanners();
-        const fb = document.getElementById('bannerFeedback');
-        fb.classList.remove('hidden');
-        setTimeout(()=>fb.classList.add('hidden'),3000);
-    } catch(e) { alert('Erro ao salvar banner.'); }
+    } catch (e) {
+        mensagemBanner(`${nome} não foi salvo: ${e.message}`, false);
+    }
+}
+
+async function salvarAdsenseCliente() {
+    const cliente = document.getElementById('adsenseCliente').value.trim();
+    if (cliente && !RE_ADSENSE_CLIENTE.test(cliente))
+        return mensagemBanner('ID de editor inválido: use o formato ca-pub-0000000000000000 (está no AdSense em Conta → Informações da conta).', false);
+    try {
+        const { data, error } = await sb.from('configuracoes').upsert({
+            chave: 'adsense', valor: { cliente: cliente || null },
+            descricao: 'Google AdSense: "cliente" = ID de editor (ca-pub-0000000000000000). Vazio = AdSense desligado no site.'
+        }, { onConflict: 'chave' }).select('chave');
+        if (error) throw new Error(error.message);
+        if (!data || !data.length) throw new Error('sem permissão de administrador');
+        mensagemBanner(cliente ? 'ID do AdSense salvo.' : 'AdSense desligado no site.', true);
+        renderizarBanners();
+    } catch (e) {
+        mensagemBanner('ID do AdSense não foi salvo: ' + e.message, false);
+    }
+}
+
+function carregarScriptAdsense(cliente) {
+    if (document.getElementById('scriptAdsense')) return;
+    const s = document.createElement('script');
+    s.id = 'scriptAdsense';
+    s.async = true;
+    s.crossOrigin = 'anonymous';
+    s.src = 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=' + encodeURIComponent(cliente);
+    document.head.appendChild(s);
 }
 
 // ── BANNERS DEMO (exibidos quando nenhum banner real está configurado) ──
@@ -101,35 +202,53 @@ const DEMO_BANNERS = {
     </svg>`
 };
 
-function renderizarBanners() {
+// anúncio direto vale se está ativo, tem imagem e está dentro do período
+function bannerDiretoValido(r) {
+    if (!r || !r.ativo || !RE_URL.test(r.imagem_url || '')) return false;
+    const agora = Date.now();
+    if (r.inicio && Date.parse(r.inicio) > agora) return false;
+    if (r.fim && Date.parse(r.fim) < agora) return false;
+    return true;
+}
+
+async function renderizarBanners() {
     const posicoes = {
-        topo:  { containerId:'bannerTopo',  innerId:'bannerTopoInner',  altura:'90px',  largura:'100%' },
-        esq:   { containerId:'bannerEsq',   innerId:'bannerEsqInner',   altura:'600px', largura:'160px' },
-        dir:   { containerId:'bannerDir',   innerId:'bannerDirInner',   altura:'600px', largura:'160px' },
-        rod:   { containerId:'bannerRodape',innerId:'bannerRodapeInner',altura:'90px',  largura:'100%' }
+        topo:  { containerId:'bannerTopo',  innerId:'bannerTopoInner',  altura:'90px',  ad:'display:block;width:100%;height:90px' },
+        esq:   { containerId:'bannerEsq',   innerId:'bannerEsqInner',   altura:'600px', ad:'display:inline-block;width:160px;height:600px' },
+        dir:   { containerId:'bannerDir',   innerId:'bannerDirInner',   altura:'600px', ad:'display:inline-block;width:160px;height:600px' },
+        rod:   { containerId:'bannerRodape',innerId:'bannerRodapeInner',altura:'90px',  ad:'display:block;width:100%;height:90px' }
     };
+    let banco = { linhas: {}, cliente: null };
+    try { banco = await lerBannersDoBanco(); } catch (e) { /* sem banco: só demonstração */ }
+
     for (const [pos, cfg] of Object.entries(posicoes)) {
         try {
-            const dados = JSON.parse(localStorage.getItem(`banner_${pos}`)||'null');
             const cont = document.getElementById(cfg.containerId);
             const inner = document.getElementById(cfg.innerId);
             if (!cont || !inner) continue;
-            if (dados && dados.ativo && dados.img) {
+            const r = banco.linhas[pos];
+            inner.style.height = cfg.altura;
+            inner.removeAttribute('title');
+            cont.style.display = 'block';
+
+            if (bannerDiretoValido(r)) {
+                // 1. anúncio direto
                 inner.className = 'banner-img rounded-xl overflow-hidden';
-                inner.style.height = cfg.altura;
-                inner.innerHTML = dados.link
-                    ? `<a href="${dados.link}" target="_blank" rel="noopener" style="display:block;width:100%;height:100%"><img src="${dados.img}" alt="${dados.alt||''}" style="width:100%;height:100%;object-fit:cover"></a>`
-                    : `<img src="${dados.img}" alt="${dados.alt||''}" style="width:100%;height:100%;object-fit:cover">`;
-                cont.style.display = 'block';
-                // Preencher campos do admin
-                if(document.getElementById(`b_${pos}_img`)) { document.getElementById(`b_${pos}_img`).value = dados.img; document.getElementById(`b_${pos}_link`).value = dados.link||''; document.getElementById(`b_${pos}_alt`).value = dados.alt||''; document.getElementById(`b_${pos}_ativo`).checked = dados.ativo; }
-            } else if (dados && !dados.ativo) {
-                cont.style.display = 'none';
+                const img = `<img src="${escaparHtml(r.imagem_url)}" alt="${escaparHtml(r.alt || 'Anúncio')}" style="width:100%;height:100%;object-fit:cover">`;
+                inner.innerHTML = RE_URL.test(r.link || '')
+                    ? `<a href="${escaparHtml(r.link)}" target="_blank" rel="noopener sponsored" style="display:block;width:100%;height:100%">${img}</a>`
+                    : img;
+            } else if (banco.cliente && RE_ADSENSE_SLOT.test(r?.adsense_slot || '')) {
+                // 2. Google AdSense
+                inner.className = 'rounded-xl overflow-hidden';
+                inner.innerHTML = `<ins class="adsbygoogle" style="${cfg.ad}" data-ad-client="${banco.cliente}" data-ad-slot="${r.adsense_slot}"></ins>`;
+                carregarScriptAdsense(banco.cliente);
+                try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
             } else {
-                // Sem banner configurado: exibe demo
-                const demo = DEMO_BANNERS[pos];
-                if (demo) { inner.innerHTML = demo; inner.style.height = cfg.altura; inner.className = 'rounded-xl overflow-hidden'; cont.style.display = 'block'; }
-                else { cont.style.display = 'none'; }
+                // 3. nada configurado no espaço: demonstração
+                inner.className = 'rounded-xl overflow-hidden';
+                inner.innerHTML = DEMO_BANNERS[pos] || '';
+                if (!DEMO_BANNERS[pos]) cont.style.display = 'none';
             }
         } catch(e) {}
     }

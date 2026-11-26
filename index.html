@@ -76,6 +76,23 @@
 
         <!-- ABA BANNERS -->
         <div id="ababanners">
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 mb-4 text-xs">
+                <h3 class="font-black text-sm text-slate-900 mb-1 flex items-center gap-2">
+                    <span class="w-6 h-6 bg-sky-100 text-sky-600 rounded-md flex items-center justify-center text-xs"><i class="fa-solid fa-rectangle-ad"></i></span>
+                    Google AdSense
+                </h3>
+                <p class="text-slate-500 mb-3 leading-relaxed">
+                    Em cada espaço, o <b>anúncio direto</b> (imagem + link de um anunciante seu) tem prioridade. Quando ele estiver desligado,
+                    entra o <b>AdSense</b> daquele espaço. Sem nenhum dos dois, aparece o anúncio de demonstração.
+                </p>
+                <label class="block text-slate-500 font-bold mb-1">ID de editor <span class="font-normal text-slate-400">(AdSense → Conta → Informações da conta)</span></label>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input id="adsenseCliente" type="text" placeholder="ca-pub-0000000000000000" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 sm:max-w-sm">
+                    <button onclick="salvarAdsenseCliente()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2 rounded-lg transition cursor-pointer text-xs">
+                        <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar ID do AdSense
+                    </button>
+                </div>
+            </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <!-- Banner Topo -->
                 <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
@@ -97,9 +114,14 @@
                             <input id="b_topo_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <input id="b_topo_ativo" type="checkbox" class="rounded" checked>
-                            <span class="font-bold text-slate-700">Ativo</span>
+                            <input id="b_topo_ativo" type="checkbox" class="rounded">
+                            <span class="font-bold text-slate-700">Anúncio direto ativo</span>
                         </label>
+                        <div class="pt-3 border-t border-slate-100">
+                            <label class="block text-slate-500 font-bold mb-1">Google AdSense — ID do bloco <span class="font-normal text-slate-400">(data-ad-slot)</span></label>
+                            <input id="b_topo_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
+                        </div>
                         <button onclick="salvarBanner('topo')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Topo
                         </button>
@@ -125,9 +147,14 @@
                             <input id="b_esq_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <input id="b_esq_ativo" type="checkbox" class="rounded" checked>
-                            <span class="font-bold text-slate-700">Ativo</span>
+                            <input id="b_esq_ativo" type="checkbox" class="rounded">
+                            <span class="font-bold text-slate-700">Anúncio direto ativo</span>
                         </label>
+                        <div class="pt-3 border-t border-slate-100">
+                            <label class="block text-slate-500 font-bold mb-1">Google AdSense — ID do bloco <span class="font-normal text-slate-400">(data-ad-slot)</span></label>
+                            <input id="b_esq_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
+                        </div>
                         <button onclick="salvarBanner('esq')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Esquerdo
                         </button>
@@ -153,9 +180,14 @@
                             <input id="b_dir_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <input id="b_dir_ativo" type="checkbox" class="rounded" checked>
-                            <span class="font-bold text-slate-700">Ativo</span>
+                            <input id="b_dir_ativo" type="checkbox" class="rounded">
+                            <span class="font-bold text-slate-700">Anúncio direto ativo</span>
                         </label>
+                        <div class="pt-3 border-t border-slate-100">
+                            <label class="block text-slate-500 font-bold mb-1">Google AdSense — ID do bloco <span class="font-normal text-slate-400">(data-ad-slot)</span></label>
+                            <input id="b_dir_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
+                        </div>
                         <button onclick="salvarBanner('dir')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Direito
                         </button>
@@ -181,18 +213,21 @@
                             <input id="b_rod_alt" type="text" placeholder="Descrição do banner" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <label class="flex items-center gap-2 cursor-pointer">
-                            <input id="b_rod_ativo" type="checkbox" class="rounded" checked>
-                            <span class="font-bold text-slate-700">Ativo</span>
+                            <input id="b_rod_ativo" type="checkbox" class="rounded">
+                            <span class="font-bold text-slate-700">Anúncio direto ativo</span>
                         </label>
+                        <div class="pt-3 border-t border-slate-100">
+                            <label class="block text-slate-500 font-bold mb-1">Google AdSense — ID do bloco <span class="font-normal text-slate-400">(data-ad-slot)</span></label>
+                            <input id="b_rod_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
+                        </div>
                         <button onclick="salvarBanner('rod')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Rodapé
                         </button>
                     </div>
                 </div>
             </div>
-            <div id="bannerFeedback" class="hidden mt-4 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold rounded-lg px-4 py-3 flex items-center gap-2">
-                <i class="fa-solid fa-circle-check"></i> Banner salvo com sucesso!
-            </div>
+            <div id="bannerFeedback" class="hidden" role="status"></div>
         </div>
 
         <!-- ABA IA -->

@@ -71,4 +71,5 @@ function abrirAba(aba) {
     });
     if (aba==='stats') carregarStatsAdmin();
     if (aba==='ia')    carregarHistoricoIA();
+    if (aba==='banners') carregarBannersAdmin();
 }
