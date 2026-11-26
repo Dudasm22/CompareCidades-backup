@@ -50,7 +50,21 @@ function celulaValor(v, ind) {
     const info = url
         ? `<a href="${escaparHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escaparHtml(dica)}" class="ml-1 text-slate-300 hover:text-indigo-500 transition">${icone}</a>`
         : `<span title="${escaparHtml(dica)}" class="ml-1 text-slate-300 cursor-help">${icone}</span>`;
-    return `${escaparHtml(textoDoValor(v, ind))}${info}`;
+    return `${escaparHtml(textoDoValor(v, ind))}${info}${avisoPrecoAntigo(v, ind)}`;
+}
+
+// Preço (indicador da IA que veio de fonte gratuita) com mais de 6 meses: mostra o mês
+// embaixo do valor, ex.: Pouso Alegre saiu da pesquisa da ANP e tem gasolina de jun/2024.
+// Dados de censo/anuais (IBGE, IDHM…) não entram: não são preço e mudam devagar.
+const MESES_CURTOS = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+function avisoPrecoAntigo(v, ind) {
+    if (ind.origem !== 'ia' || !/^\d{4}-\d{2}/.test(v.data_referencia || '')) return '';
+    const [ano, mes] = v.data_referencia.slice(0, 7).split('-').map(Number);
+    const hoje = new Date();
+    const idadeMeses = (hoje.getFullYear() - ano) * 12 + (hoje.getMonth() + 1 - mes);
+    if (idadeMeses <= 6) return '';
+    const rotulo = `${MESES_CURTOS[mes - 1]}/${ano}`;
+    return `<span class="block text-[10px] font-normal text-amber-600" title="Último preço publicado para esta cidade é de ${rotulo}; será atualizado pela coleta.">preço de ${rotulo}</span>`;
 }
 
 // Célula dos gastos estimados: undefined = sem parâmetros/cidade; null = falta o preço da
