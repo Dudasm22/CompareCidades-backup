@@ -25,14 +25,20 @@ function textoDoValor(v, ind) {
     return n.toLocaleString('pt-BR', {maximumFractionDigits:3});
 }
 
-// Célula de valor: "—", "coletando…" ou valor + ⓘ com fonte e data.
-// "coletando…" só para indicadores coletados pela IA (origem 'ia') com a cidade na fila;
-// os de fonte aberta (IBGE, Anatel, TSE, cálculos) vazios mostram "—".
+// Célula de valor: "—", "em breve", "coletando…" ou valor + ⓘ com fonte e data.
+// Indicadores da IA (origem 'ia') sem valor: "em breve" enquanto a coleta com IA estiver
+// desligada (configuracoes.coleta_ia_ativa = false); ligada, "coletando…" com a cidade na fila.
+// Os de fonte aberta (IBGE, Anatel, TSE, DATASUS, cálculos…) vazios mostram "—".
+const CELULA_VAZIA = '<span class="text-slate-300">—</span>';
+const CELULA_EM_BREVE = '<span class="text-slate-400 italic font-normal nowrap" title="Este dado ainda não tem fonte pública gratuita; será coletado em breve.">em breve</span>';
 function celulaValor(v, ind) {
-    if (!v || v.status === 'erro') return '<span class="text-slate-300">—</span>';
-    if (v.status === 'coletando') {
-        if (ind.origem !== 'ia') return '<span class="text-slate-300">—</span>';
-        return '<span class="text-slate-400 italic font-normal nowrap"><i class="fa-solid fa-spinner fa-spin mr-1 text-[10px]"></i>coletando…</span>';
+    const semValor = !v || v.status === 'erro' || v.status === 'coletando';
+    if (semValor) {
+        if (ind.origem !== 'ia') return CELULA_VAZIA;
+        if (!estado.coletaIaAtiva) return CELULA_EM_BREVE;
+        if (v && v.status === 'coletando')
+            return '<span class="text-slate-400 italic font-normal nowrap"><i class="fa-solid fa-spinner fa-spin mr-1 text-[10px]"></i>coletando…</span>';
+        return CELULA_VAZIA;
     }
     const dica = [
         'Fonte: ' + (v.fonte_nome || '—'),

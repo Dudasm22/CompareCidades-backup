@@ -9,7 +9,14 @@ const path = require('path');
 const [pasta, ...fontes] = process.argv.slice(2);
 const NOMES = {
     ibge_sedes: 'IBGE — coordenadas das sedes', distancias: 'Distâncias (linha reta)',
-    anatel_ddd: 'Anatel — DDD', tse_prefeitos: 'TSE — prefeitos'
+    anatel_ddd: 'Anatel — DDD', tse_prefeitos: 'TSE — prefeitos',
+    tesouro_capag: 'Tesouro — dívida (CAPAG)', datasus_vitais: 'DATASUS — natalidade, mortalidade, homicídios',
+    cnes_hospitais: 'DATASUS — hospitais (CNES)', inep_ideb: 'INEP — IDEB', inep_escolas: 'INEP — escolas',
+    inep_superior: 'INEP — faculdades', sinisa_esgoto: 'SINISA — esgoto', ibge_munic: 'IBGE — MUNIC',
+    ibge_munic_guarda: 'IBGE MUNIC — guarda municipal', ibge_munic_cultura: 'IBGE MUNIC — bibliotecas',
+    ancine_cinemas: 'ANCINE — cinemas', anac_aeroportos: 'ANAC — aeroportos', inmet_clima: 'INMET — clima',
+    anp_combustiveis: 'ANP — combustíveis (parcial)', dieese_cesta: 'DIEESE — cesta básica (capitais)',
+    rankings: 'Rankings (cálculo)', liberados_para_ia: 'Valores liberados para a IA', finalizar: 'Rankings e liberação'
 };
 
 // tira da mensagem qualquer pedaço da conexão (o resumo não passa pela máscara do log)
@@ -63,7 +70,7 @@ for (const fonte of fontes) {
 const nadaRodou = fontes.every(f => !ler(`${f}.estado`).trim());
 const rodape = nadaRodou
     ? '**Nenhuma fonte rodou** — o job parou antes. Veja o passo "Conferir o secret e esconder os dados da conexão no log" (secret SUPABASE_DB_URL ausente ou em formato errado).'
-    : falhou ? '**Alguma fonte falhou** — veja o log do passo "Rodar os scripts e aplicar no banco".'
+    : falhou ? '**Alguma fonte falhou** — veja o log do passo anterior (aplicar no banco) e a coluna Erro acima.'
              : 'Todas as fontes rodaram. "sem novidade" = o período publicado não mudou.';
 
 const md = [

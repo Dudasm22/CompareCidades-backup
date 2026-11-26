@@ -1,17 +1,34 @@
-# Cargas de dados abertos que dependem de arquivo grande (zip/csv/shapefile):
-# IBGE sedes (coordenadas → distâncias), Anatel DDD e TSE prefeitos.
-# Gera os .sql com os scripts de scripts/ e aplica no Supabase com psql.
+# Cargas de dados abertos que dependem de arquivo grande (zip/csv/xlsx) ou de site
+# que não dá para consultar de dentro do banco. Gera os .sql com os scripts de scripts/,
+# aplica no Supabase com psql e, no fim, recalcula os rankings e libera para a IA
+# valores gratuitos desatualizados.
+#
+# Dois caminhos (rodam em paralelo):
+#   cargas      → no GitHub (servidor nos EUA): IBGE sedes, Anatel DDD, TSE prefeitos,
+#                 DATASUS (SINASC/SIM e CNES), INEP (IDEB, escolas, faculdades),
+#                 IBGE MUNIC, ANCINE, ANAC, INMET e DIEESE.
+#   gov_gerar   → no SEU COMPUTADOR (runner self-hosted, IP do Brasil): Tesouro CAPAG,
+#                 SINISA e ANP, porque o gov.br corta a conexão vinda do GitHub. Só baixa
+#                 e gera os .sql (precisa apenas do Node); não usa a senha do banco.
+#   gov_aplicar → no GitHub: aplica os .sql gerados no seu computador.
+# Se o computador estiver desligado, gov_gerar espera na fila (até 24 h); se não ligar,
+# o resumo avisa e dá para rodar à mão: node scripts/cargas-manuais.js.
 #
 # Roda sozinho todo dia 6 (depois do pg_cron do dia 5) e pelo botão
 # Actions → "Cargas de dados abertos" → Run workflow.
 #
-# Conexão: só pelo secret SUPABASE_DB_URL (URI do Session pooler).
+# Conexão com o banco: só pelo secret SUPABASE_DB_URL (URI do Session pooler).
 name: Cargas de dados abertos
 
 on:
   schedule:
     - cron: '0 6 6 * *'   # dia 6, 06:00 UTC (03:00 em Brasília)
   workflow_dispatch:
+    inputs:
+      fontes_gov:
+        description: 'Rodar também Tesouro, SINISA e ANP no seu computador (runner self-hosted)'
+        type: boolean
+        default: true
 
 concurrency:
   group: cargas-dados-abertos
@@ -24,7 +41,7 @@ jobs:
   cargas:
     name: Gerar e aplicar cargas
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 120
 
     steps:
       - name: Baixar o repositório
@@ -60,39 +77,119 @@ jobs:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           PGSSLMODE: require
           CC_ORIGEM: ${{ github.event_name == 'schedule' && 'agendada' || 'manual' }}
+        # script:arquivo .sql (o arquivo pode trazer mais de uma fonte, ex.: ibge_munic)
         run: |
-          set -uo pipefail
-          mkdir -p resultados
-          for item in ibge-sedes:ibge_sedes anatel-ddd:anatel_ddd tse-prefeitos:tse_prefeitos; do
-            script="${item%%:*}"
-            fonte="${item##*:}"
-            echo "::group::${fonte}"
-            rm -f "supabase/cargas/${fonte}.sql"
-            node "scripts/${script}.js" 2> "resultados/${fonte}.err"
-            codigo=$?
-            cat "resultados/${fonte}.err"   # avisos do script (ex.: municípios sem correspondência)
-            if [ "${codigo}" -ne 0 ]; then
-              echo "erro_script" > "resultados/${fonte}.estado"
-              echo "::error::${fonte}: o script falhou"
-            elif ! psql "${SUPABASE_DB_URL}" -X -q -t -A -v ON_ERROR_STOP=1 \
-                   -c "set statement_timeout = '15min'" \
-                   -c "set cc.origem = '${CC_ORIGEM}'" \
-                   -f "supabase/cargas/${fonte}.sql" \
-                   > "resultados/${fonte}.json" 2> "resultados/${fonte}.err"; then
-              cat "resultados/${fonte}.err"
-              echo "erro_banco" > "resultados/${fonte}.estado"
-              echo "::error::${fonte}: o psql falhou ao aplicar o .sql"
-            else
-              echo "aplicado" > "resultados/${fonte}.estado"
-              cat "resultados/${fonte}.json"
-            fi
-            echo "::endgroup::"
-          done
-          # nunca falha aqui: quem decide é o passo do resumo (assim todas as fontes rodam)
-          exit 0
+          bash scripts/ci/aplicar-cargas.sh --gerar \
+            ibge-sedes:ibge_sedes anatel-ddd:anatel_ddd tse-prefeitos:tse_prefeitos \
+            datasus-vitais:datasus_vitais cnes-hospitais:cnes_hospitais \
+            inep-ideb:inep_ideb inep-escolas:inep_escolas inep-superior:inep_superior \
+            ibge-munic:ibge_munic ancine-cinemas:ancine_cinemas \
+            anac-aeroportos:anac_aeroportos inmet-clima:inmet_clima \
+            dieese-cesta:dieese_cesta
 
       - name: Resumo por fonte
         if: always()
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
-        run: node scripts/ci/resumo-cargas.js resultados ibge_sedes anatel_ddd tse_prefeitos
+        run: |
+          node scripts/ci/resumo-cargas.js resultados \
+            ibge_sedes anatel_ddd tse_prefeitos datasus_vitais cnes_hospitais \
+            inep_ideb inep_escolas inep_superior ibge_munic ancine_cinemas \
+            anac_aeroportos inmet_clima dieese_cesta finalizar
+
+  # ---------------------------------------------------------------------------
+  # Fontes do gov.br: baixa e gera no SEU computador (runner self-hosted Windows)
+  # ---------------------------------------------------------------------------
+  gov_gerar:
+    name: Gov.br — gerar no seu computador
+    if: github.event_name == 'schedule' || inputs.fontes_gov
+    runs-on: [self-hosted, Windows]
+    timeout-minutes: 30
+
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v5
+
+      # shell cmd (e não powershell): o Windows bloqueia scripts .ps1 por padrão
+      # (ExecutionPolicy), e o GitHub roda cada passo powershell como um .ps1
+      - name: Conferir o Node do computador
+        shell: cmd
+        run: node --version
+
+      - name: Gerar Tesouro, SINISA e ANP
+        shell: cmd
+        # 0 = as 3 geraram; 2 = alguma falhou (as outras seguem); 1 = nenhuma gerou
+        run: |
+          node scripts/cargas-manuais.js
+          if %ERRORLEVEL% EQU 1 echo ::warning::Nenhuma fonte do gov.br gerou o .sql
+          exit /b 0
+
+      - name: Enviar os .sql para o próximo job
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargas-gov
+          path: |
+            supabase/cargas/tesouro_capag.sql
+            supabase/cargas/sinisa_esgoto.sql
+            supabase/cargas/anp_combustiveis.sql
+          if-no-files-found: warn
+          retention-days: 3
+
+  gov_aplicar:
+    name: Gov.br — aplicar no banco
+    needs: gov_gerar
+    # roda mesmo se o computador estava desligado (aí o resumo avisa o que faltou)
+    if: always() && needs.gov_gerar.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v5
+
+      - name: Node 24
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Cliente psql
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq postgresql-client
+          fi
+          psql --version
+
+      - name: Conferir o secret e esconder os dados da conexão no log
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ]; then
+            echo "::error::Secret SUPABASE_DB_URL não cadastrado (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          node scripts/ci/mascarar-conexao.js
+
+      - name: Receber os .sql gerados no seu computador
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: cargas-gov
+          path: supabase/cargas
+
+      - name: Aplicar no banco
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PGSSLMODE: require
+          CC_ORIGEM: ${{ github.event_name == 'schedule' && 'agendada' || 'manual' }}
+        run: |
+          bash scripts/ci/aplicar-cargas.sh \
+            tesouro-capag:tesouro_capag sinisa-esgoto:sinisa_esgoto anp-combustiveis:anp_combustiveis
+
+      - name: Resumo por fonte
+        if: always()
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          node scripts/ci/resumo-cargas.js resultados \
+            tesouro_capag sinisa_esgoto anp_combustiveis finalizar
