@@ -53,6 +53,18 @@ function celulaValor(v, ind) {
     return `${escaparHtml(textoDoValor(v, ind))}${info}`;
 }
 
+// Célula dos gastos estimados: undefined = sem parâmetros/cidade; null = falta o preço da
+// cidade; faltando > 0 = total parcial (soma só o que tem preço)
+function celulaGasto(v, faltando) {
+    if (v === undefined) return '<span class="text-slate-300">—</span>';
+    if (v === null) return '<span class="text-slate-400 italic font-normal nowrap" title="A cidade ainda não tem esse preço">sem dado</span>';
+    if (faltando > 0) {
+        const dica = `Parcial: ${faltando} ${faltando === 1 ? 'item ficou' : 'itens ficaram'} sem preço nesta cidade e não entra${faltando === 1 ? '' : 'm'} na soma`;
+        return `${formatarReal(v)}<span class="block text-[10px] font-normal text-amber-600" title="${escaparHtml(dica)}">parcial (${faltando} sem dado)</span>`;
+    }
+    return formatarReal(v);
+}
+
 function inicializarTabelaMestre() {
     const corpo = document.getElementById("tblCorpoMestre");
     const A = estado.cidades.A;
@@ -95,11 +107,16 @@ function inicializarTabelaMestre() {
 
         let celA, celB, difAbs = '-', difPct = '-';
         if (ind.origem === 'calculado') {
-            const vA = gastosA ? (gastosA[ind.calculo] ?? 0) : null;
-            const vB = gastosB ? (gastosB[ind.calculo] ?? 0) : null;
-            celA = vA == null ? '<span class="text-slate-300">—</span>' : formatarReal(vA);
-            celB = vB == null ? '<span class="text-slate-300">—</span>' : formatarReal(vB);
-            if (vA != null && vB != null) { const d = calcularDiferenca(vA, vB); difAbs = d.dif_abs; difPct = d.dif_pct; }
+            // null = falta o preço da cidade para esse item ("sem dado", não R$ 0,00);
+            // total parcial = somou só os itens que têm preço (não dá para comparar)
+            const ehTotal = ind.calculo === 'gastoTotal';
+            const vA = gastosA ? gastosA[ind.calculo] : undefined;
+            const vB = gastosB ? gastosB[ind.calculo] : undefined;
+            const parcialA = ehTotal && gastosA?.gastoFaltando > 0;
+            const parcialB = ehTotal && gastosB?.gastoFaltando > 0;
+            celA = celulaGasto(vA, parcialA ? gastosA.gastoFaltando : 0);
+            celB = celulaGasto(vB, parcialB ? gastosB.gastoFaltando : 0);
+            if (vA != null && vB != null && !parcialA && !parcialB) { const d = calcularDiferenca(vA, vB); difAbs = d.dif_abs; difPct = d.dif_pct; }
         } else {
             const vA = valoresA[ind.chave], vB = valoresB[ind.chave];
             celA = celulaValor(vA, ind);
@@ -223,10 +240,15 @@ function exportarTabelaParaExcel() {
     const refer = v => (v && v.status === 'publicado' && v.data_referencia) ? formatarData(v.data_referencia) : '';
 
     estado.indicadores.forEach(ind => {
-        let a, b, vA = null, vB = null;
+        let a, b, vA = null, vB = null, notaA = '', notaB = '', parcial = false;
         if (ind.origem === 'calculado') {
-            a = gastosA ? (gastosA[ind.calculo] ?? 0) : '';
-            b = gastosB ? (gastosB[ind.calculo] ?? 0) : '';
+            // null = falta o preço da cidade ("sem dado"); total parcial não entra na diferença
+            const gasto = g => !g ? '' : (g[ind.calculo] === null ? 'sem dado' : g[ind.calculo]);
+            const nota  = g => (g && ind.calculo === 'gastoTotal' && g.gastoFaltando > 0)
+                ? `parcial: ${g.gastoFaltando} ${g.gastoFaltando === 1 ? 'item' : 'itens'} sem dado` : '';
+            a = gasto(gastosA); b = B ? gasto(gastosB) : '';
+            notaA = nota(gastosA); notaB = B ? nota(gastosB) : '';
+            parcial = !!(notaA || notaB);
         } else {
             vA = valoresA[ind.chave]; vB = valoresB[ind.chave];
             a = valorPlanilha(vA, ind);
@@ -237,14 +259,14 @@ function exportarTabelaParaExcel() {
             let dif = '', pct = '';
             const nA = typeof a === 'number' ? a : paraNumeroGenerico(a);
             const nB = typeof b === 'number' ? b : paraNumeroGenerico(b);
-            if ((ind.origem === 'calculado' || ind.comparavel) && a !== '' && b !== '' && !isNaN(nA) && !isNaN(nB)) {
+            if ((ind.origem === 'calculado' || ind.comparavel) && !parcial && a !== '' && b !== '' && !isNaN(nA) && !isNaN(nB)) {
                 dif = Math.round((nB - nA) * 100) / 100;
                 if (nA !== 0) pct = (nB - nA) / Math.abs(nA);
             }
             linha.push(b, dif, pct);
         }
-        linha.push(fonte(vA), refer(vA));
-        if (B) linha.push(fonte(vB), refer(vB));
+        linha.push(notaA || fonte(vA), refer(vA));
+        if (B) linha.push(notaB || fonte(vB), refer(vB));
         linhas.push(linha);
     });
 

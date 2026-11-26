@@ -61,6 +61,11 @@ function obterQuestionario() {
 // p: configuracoes.parametros_calculo (vem do banco)
 function calcularGastosEstimados(valoresCidade, q, p) {
     const val = chave => numeroDoValor(valoresCidade?.[chave]);
+    // Item sem o preço da cidade = null ("sem dado"), e não R$ 0,00 — só quando o item
+    // se aplica à família (sem carro, combustível é 0 mesmo). O total soma o que existe
+    // e informa quantos itens faltaram (gastoFaltando).
+    const presente = chave => valoresCidade?.[chave]?.status === 'publicado';
+    const item = (seAplica, chaves, valor) => (seAplica && chaves.some(c => !presente(c))) ? null : valor;
     const num = x => { const n = Number(x); return isNaN(n) ? 0 : n; };
     const div = (a, b) => b ? a / b : 0;
     const f   = p.fatores_plano_saude || {};
@@ -70,58 +75,66 @@ function calcularGastosEstimados(valoresCidade, q, p) {
     const totalCriancas = q.c3 + q.c9 + q.c14 + q.c18;
 
     // Moradia — tipo selecionado pelo usuário
-    const aluguel = val(q.moradia);
+    const aluguel = item(true, [q.moradia], val(q.moradia));
 
     // Água e Energia: conta base da cidade (residência de N pessoas) escalada pelo nº de pessoas
     const fatorEscala = totalPessoas > 0 ? div(totalPessoas, num(p.pessoas_conta_base)) : 1;
-    const agua    = val('cAgua')    * fatorEscala;
-    const energia = val('cEnergia') * fatorEscala;
+    const agua    = item(totalPessoas > 0, ['cAgua'],    val('cAgua')    * fatorEscala);
+    const energia = item(totalPessoas > 0, ['cEnergia'], val('cEnergia') * fatorEscala);
 
     // Internet — fixo por residência
-    const internet = val('cNet');
+    const internet = item(true, ['cNet'], val('cNet'));
 
     // Combustível carros: preço da gasolina ÷ rendimento médio do carro
-    const comb_carros = q.carros * q.km_carro * div(val('cGas'), num(p.rendimento_carro_km_l));
+    const comb_carros = item(q.carros * q.km_carro > 0, ['cGas'],
+                             q.carros * q.km_carro * div(val('cGas'), num(p.rendimento_carro_km_l)));
 
     // IPVA (anual ÷ meses) + seguro mensal, por carro
-    const ipva_seg = q.carros * (div(val('cIpva'), num(p.meses_ipva)) + val('cSeg'));
+    const ipva_seg = item(q.carros > 0, ['cIpva', 'cSeg'],
+                          q.carros * (div(val('cIpva'), num(p.meses_ipva)) + val('cSeg')));
 
     // Combustível motos: preço do álcool ÷ rendimento médio da moto
-    const comb_motos = q.motos * q.km_moto * div(val('cAlc'), num(p.rendimento_moto_km_l));
+    const comb_motos = item(q.motos * q.km_moto > 0, ['cAlc'],
+                            q.motos * q.km_moto * div(val('cAlc'), num(p.rendimento_moto_km_l)));
 
     // Transporte público: passagem × dias úteis × viagens por dia
-    const transp_pub = q.transp * val('cOniM') * num(p.dias_uteis_mes) * num(p.viagens_transporte_por_dia);
+    const transp_pub = item(q.transp > 0, ['cOniM'],
+                            q.transp * val('cOniM') * num(p.dias_uteis_mes) * num(p.viagens_transporte_por_dia));
 
     // Educação — mensalidades da cidade
-    const escola    = q.edu_pre*val('ePre') + q.edu_fund*val('eFund') + q.edu_medio*val('eMedio');
-    const faculdade = q.edu_facu * val(p.curso_faculdade || 'fAdm');
+    const escola    = item(true, [q.edu_pre > 0 && 'ePre', q.edu_fund > 0 && 'eFund', q.edu_medio > 0 && 'eMedio'].filter(Boolean),
+                           q.edu_pre*val('ePre') + q.edu_fund*val('eFund') + q.edu_medio*val('eMedio'));
+    const faculdade = item(q.edu_facu > 0, [p.curso_faculdade || 'fAdm'], q.edu_facu * val(p.curso_faculdade || 'fAdm'));
 
     // Alimentação: cesta básica por pessoa por mês
-    const mercado = totalPessoas * val('cCesta');
+    const mercado = item(totalPessoas > 0, ['cCesta'], totalPessoas * val('cCesta'));
 
     // Restaurante: prato feito × adultos × refeições fora por mês
-    const restaurante = totalAdultos * val('cPf') * num(p.refeicoes_fora_por_adulto_mes);
+    const restaurante = item(totalAdultos > 0, ['cPf'], totalAdultos * val('cPf') * num(p.refeicoes_fora_por_adulto_mes));
 
     // Plano de saúde: custo médio da cidade × fatores etários
     const planoBase   = val('cPlano');
-    const plano_saude = planoBase * ( q.ps_adulto * num(f.adulto)
+    const usaPlano    = q.ps_adulto + q.ps_c3 + q.ps_c9 + q.ps_c14 + q.ps_c18 + q.ps_adol + q.ps_idoso > 0;
+    const plano_saude = item(usaPlano, ['cPlano'], planoBase * ( q.ps_adulto * num(f.adulto)
                                     + q.ps_c3     * num(f.c3)
                                     + q.ps_c9     * num(f.c9)
                                     + q.ps_c14    * num(f.c14)
                                     + q.ps_c18    * num(f.c18)
                                     + q.ps_adol   * num(f.adol)
-                                    + q.ps_idoso  * num(f.idoso) );
+                                    + q.ps_idoso  * num(f.idoso) ));
 
     // Lazer: estimativa por pessoa (parâmetro, sem dado da cidade)
     const lazer = totalAdultos * num(p.lazer_por_adulto) + totalCriancas * num(p.lazer_por_crianca);
 
-    const gastoTotal = aluguel + agua + energia + internet
-                     + comb_carros + ipva_seg + comb_motos + transp_pub
-                     + escola + faculdade + mercado + restaurante
-                     + plano_saude + lazer;
+    const itens = [aluguel, agua, energia, internet,
+                   comb_carros, ipva_seg, comb_motos, transp_pub,
+                   escola, faculdade, mercado, restaurante,
+                   plano_saude, lazer];
+    const gastoTotal    = itens.reduce((s, x) => s + (x ?? 0), 0);
+    const gastoFaltando = itens.filter(x => x === null).length;
 
     return {aluguel, agua, energia, internet,
             comb_carros, ipva_seg, comb_motos, transp_pub,
             escola, faculdade, mercado, restaurante,
-            plano_saude, lazer, gastoTotal};
+            plano_saude, lazer, gastoTotal, gastoFaltando};
 }
