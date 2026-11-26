@@ -62,7 +62,7 @@
 
     <!-- Admin Tabs -->
     <div class="max-w-6xl mx-auto px-4 py-6">
-        <div class="flex gap-2 mb-6 bg-white rounded-xl p-1 shadow-sm border border-slate-200">
+        <div class="flex flex-wrap gap-2 mb-6 bg-white rounded-xl p-1 shadow-sm border border-slate-200">
             <button onclick="abrirAba('banners')" id="tabBanners" class="admin-tab active flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-image"></i> Banners
             </button>
@@ -71,6 +71,12 @@
             </button>
             <button onclick="abrirAba('stats')" id="tabStats" class="admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50">
                 <i class="fa-solid fa-chart-bar"></i> Estatísticas
+            </button>
+            <button onclick="abrirAba('revisao')" id="tabRevisao" class="admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50">
+                <i class="fa-solid fa-scale-balanced"></i> Revisão <span id="badgeRevisao" class="hidden bg-amber-500 text-white text-[10px] font-black px-1.5 rounded-full"></span>
+            </button>
+            <button onclick="abrirAba('piloto')" id="tabPiloto" class="admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50">
+                <i class="fa-solid fa-flask"></i> Piloto
             </button>
         </div>
 
@@ -238,17 +244,18 @@
                         <i class="fa-solid fa-robot text-indigo-500"></i> Atualizar Dados das Cidades via IA
                     </h3>
                     <p class="text-xs text-slate-500 mb-5 leading-relaxed">
-                        A IA coleta os indicadores das cidades e grava no banco: na hora, quando alguém pesquisa uma cidade sem dados, e na rotina agendada para as cidades ativas e mornas. Cada execução aparece no histórico abaixo, com campos alterados e custo.<br>
-                        <span class="font-bold text-amber-600 mt-2 block">⚠️ A coleta com IA e o botão "Rodar agora" serão ligados na próxima etapa.</span>
+                        A IA coleta os indicadores das cidades e grava no banco: na hora, quando alguém pesquisa uma cidade (se o dado estiver mais velho que a idade mínima do grupo), e na rotina diária para as cidades ativas e mornas. Cada execução aparece no histórico abaixo, com campos alterados, buscas, tokens e custo.
+                        <span id="iaEstadoColeta" class="font-bold mt-2 block text-slate-400">Carregando…</span>
                     </p>
                     <div class="bg-slate-50 rounded-xl p-4 mb-5 text-xs space-y-1 border border-slate-200">
                         <div class="flex justify-between"><span class="text-slate-500 font-bold">Cidades cadastradas:</span><span id="iaQtdCidades" class="font-black text-slate-900">—</span></div>
                         <div class="flex justify-between"><span class="text-slate-500 font-bold">Indicadores coletados por IA:</span><span id="iaQtdIndicadores" class="font-black text-slate-900">—</span></div>
                         <div class="flex justify-between"><span class="text-slate-500 font-bold">Custo de IA (últimos 30 dias):</span><span id="iaCusto30" class="font-black text-amber-600">—</span></div>
                     </div>
-                    <button id="btnAtualizarIA" disabled class="w-full bg-slate-400 text-white font-black py-3 rounded-xl flex items-center justify-center gap-3 text-sm shadow-md cursor-not-allowed">
-                        <i class="fa-solid fa-satellite-dish"></i> Rodar Coleta Agora (em breve)
+                    <button id="btnAtualizarIA" onclick="dispararColetaAgora()" class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-black py-3 rounded-xl flex items-center justify-center gap-3 text-sm shadow-md cursor-pointer transition">
+                        <i class="fa-solid fa-satellite-dish"></i> Rodar Coleta Agora (processa a fila)
                     </button>
+                    <div id="iaMsgColeta" class="text-xs font-bold mt-2"></div>
                 </div>
                 <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200">
                     <h4 class="font-black text-slate-900 text-sm mb-3 flex items-center gap-2">
@@ -257,6 +264,17 @@
                     <div id="ultimaAtualizacao" class="text-xs text-slate-500 italic">Nenhuma atualização registrada.</div>
                 </div>
             </div>
+            <!-- Coleta com IA: provedor, cidades, grupos e sugestões (js/coleta-admin.js) -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+                <div id="cartaoProvedor" class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-xs">
+                    <div class="text-slate-400 italic">Carregando provedor de IA…</div>
+                </div>
+                <div id="cartaoCidades" class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 text-xs">
+                    <div class="text-slate-400 italic">Carregando cidades…</div>
+                </div>
+            </div>
+            <div id="cartoesGrupos" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-4"></div>
+            <div id="cartaoSugestoes" class="mb-4"></div>
             <!-- Fontes de dados abertos -->
             <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-4">
                 <div class="px-5 py-4 border-b border-slate-100">
@@ -346,6 +364,38 @@
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- ABA REVISÃO (historico pendente — js/coleta-admin.js) -->
+        <div id="abarevisao" class="hidden">
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h4 class="font-black text-slate-900 text-sm flex items-center gap-2"><i class="fa-solid fa-scale-balanced text-amber-500"></i> Fila de Revisão</h4>
+                        <p class="text-xs text-slate-500 mt-1">Valores que a IA trouxe mas não publicou: variação acima do limite do grupo, texto que mudou ou confiança baixa. Aprovar publica no site; rejeitar descarta.</p>
+                    </div>
+                    <button onclick="carregarRevisao()" class="text-xs font-bold px-3 py-2 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"><i class="fa-solid fa-rotate mr-1"></i> Atualizar</button>
+                </div>
+                <div id="listaRevisao" class="overflow-x-auto text-xs"><div class="p-5 text-slate-400 text-center italic">Carregando…</div></div>
+                <div id="msgRevisao" class="px-5 py-2 text-xs font-bold"></div>
+            </div>
+        </div>
+
+        <!-- ABA PILOTO (compara combinações de provedor sem publicar — js/coleta-admin.js) -->
+        <div id="abapiloto" class="hidden">
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-slate-200 mb-4 text-xs">
+                <h4 class="font-black text-slate-900 text-sm flex items-center gap-2 mb-1"><i class="fa-solid fa-flask text-indigo-500"></i> Piloto (modo teste — não publica nada no site)</h4>
+                <p class="text-slate-500 mb-3 leading-relaxed">Roda as mesmas cidades em cada combinação de busca + modelo e grava numa tabela separada, para você comparar quantos campos cada uma preencheu, quantos vieram inválidos, o custo real e o tempo. <b class="text-amber-600">Faz chamadas pagas aos provedores</b> (conta no limite de gasto do mês).</p>
+                <div id="pilotoConfig" class="mb-3 text-slate-600"></div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="btnPilotoNovo" onclick="iniciarPiloto()" class="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-4 py-2 rounded-lg cursor-pointer"><i class="fa-solid fa-play mr-1"></i> Nova rodada do piloto</button>
+                    <button id="btnPilotoContinuar" onclick="continuarPiloto()" class="hidden border border-indigo-300 text-indigo-700 font-bold px-4 py-2 rounded-lg hover:bg-indigo-50 cursor-pointer"><i class="fa-solid fa-forward mr-1"></i> Continuar rodada</button>
+                    <select id="pilotoRodada" onchange="carregarPiloto(Number(this.value))" class="border border-slate-300 rounded-lg px-2 py-2"></select>
+                    <span id="pilotoMsg" class="font-bold"></span>
+                </div>
+            </div>
+            <div id="pilotoComparacao" class="mb-4"></div>
+            <div id="pilotoValores"></div>
         </div>
 
         <!-- ABA PARAMETRIZAÇÃO REMOVIDA — cálculos agora usam dados da própria cidade -->
@@ -735,6 +785,7 @@
 <script src="js/admin.js"></script>
 <script src="js/estatisticas.js"></script>
 <script src="js/atualizacao-ia.js"></script>
+<script src="js/coleta-admin.js"></script>
 <script src="js/exportacao.js"></script>
 <script src="js/main.js"></script>
 </body>

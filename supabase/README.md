@@ -20,8 +20,11 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 12 | `migrations/20261119000012_dados_abertos_2_cargas.sql` | leva 2: cargas IBGE (salário, PIB, desemprego, arborização, esgoto, IDHM), rankings, aeroportos, clima, `finalizar_cargas()` |
 | 13 | `migrations/20261125000013_fontes_manuais_gov.sql` | Tesouro, SINISA e ANP passam a manuais (o gov.br bloqueia o GitHub Actions) |
 | 14 | `migrations/20261125000014_fontes_gov_runner.sql` | Tesouro, SINISA e ANP voltam a automáticas: geradas no seu computador (runner do GitHub) |
+| 15 | `migrations/20261126000015_corrigir_nomes_educacao.sql` | corrige "Ensino Médio" e "Engenharia Mecânica" |
+| 16 | `migrations/20261126000016_banners_adsense.sql` | banners no banco + Google AdSense |
+| 17 | `migrations/20261126000017_coleta_ia.sql` | **coleta com IA**: configurações, preços, temperatura nova, fila, gravação com validação e revisão, piloto, agendamento |
 
-As migrations 7 a 14 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10, a 11 e a 14 depois; se rodar a 11, rode a 14 depois).
+As migrations 7 a 17 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10, a 11 e a 14 depois; se rodar a 11, rode a 14 depois).
 
 ## Cargas de dados abertos
 
@@ -92,6 +95,93 @@ select id, 'Administrador' from auth.users where email = 'SEU_EMAIL_AQUI';
 
 - **Visitante** só lê `estados`, `municipios`, `indicadores` ativos, `valores` e `banners` ativos. Grava só pelas funções `registrar_acesso` e `registrar_pesquisa`.
 - **Admin** é quem está na tabela `admins`.
-- **Coleta com IA (Edge Function, etapa futura)** busca só indicadores de origem `ia` e usa a `service_role`.
-- **Temperatura:** ativa (pesquisada em até 30 dias ou prioritária), morna (até 180 dias, com intervalo ×2) e fria (fora da rotina). Tudo ajustável em `configuracoes`.
+- **Coleta com IA (Edge Function `coletar`)** busca só indicadores de origem `ia`, pula os de fonte gratuita e usa a `service_role`. Detalhes em "Coleta com IA" abaixo.
+- **Temperatura:** ativa (prioritária ou N pesquisas em X dias), morna (N pesquisas nos últimos dias da morna, intervalo × multiplicador) e fria (fora da rotina). Tudo ajustável no painel.
 - **Sob demanda:** até `fila.max_cidades_sob_demanda_por_dia` cidades por dia. Acima disso, a cidade entra na rotina normal. Cada cidade × grupo tem no máximo uma coleta por vez.
+
+## Coleta com IA
+
+### Como funciona
+
+```
+pesquisa no site ──► registrar_pesquisa ──┐
+rotina diária 04:00 (cc-coleta-rotina) ───┼──► fila_coleta (cidade × grupo)
+botão "Rodar agora" (rodar_agora) ────────┘          │
+                                                     ▼
+pg_cron a cada minuto (cc-coleta-disparo) → disparar_coleta() → pg_net → Edge Function "coletar"
+   (só se a coleta estiver ligada, houver fila e nenhuma rodada em andamento)
+                                                     │
+                     coleta_pegar_lote → busca + IA por tema → coleta_gravar_itens
+                                                     │
+            válido e 1ª coleta → publica · igual → sem_mudanca · variação acima do limite do
+            grupo / texto mudou / confiança baixa → historico 'pendente' (aba Revisão) ·
+            inválido → historico 'invalido' com o motivo
+```
+
+- **Temperatura** (`configuracoes.temperatura`, painel → Cidades): a cidade só fica **ativa** com
+  `pesquisas_para_ativar` pesquisas (sessões diferentes) nos últimos `janela_ativacao_dias` — ou se
+  for prioritária. **Morna**: o mesmo número de pesquisas nos últimos `morna_dias` (intervalo ×
+  `multiplicador_morna`). **Fria**: fora da rotina.
+- **Sob demanda** (`temperatura.idade_minima_sob_demanda_dias`, por grupo): quando alguém pesquisa,
+  o grupo só vai para a fila se o dado faltar ou for mais velho que isso (`null` = só se faltar).
+  Uma cidade visitada uma vez no ano não é recoletada a cada pesquisa.
+- **Rotina** (`enfileirar_agendadas`, todo dia): ativas pelo `grupos.intervalo_dias`; mornas pelo
+  intervalo × multiplicador. Grupo sem intervalo só entra se faltar dado.
+- **Fonte gratuita**: indicadores com `valores.fonte_gratuita` são pulados na fila e na gravação; o
+  gatilho `valores_protege_gratuito` barra qualquer gravação da IA neles.
+- **Limites**: `grupos.limite_gasto_usd` por rodada (para com status `limite_atingido` e devolve o
+  resto à fila), `coleta_ia.limite_gasto_mensal_usd` no mês, `coleta_ia.max_buscas_por_cidade`,
+  `fila.max_cidades_sob_demanda_por_dia`, tentativas com espera (5 min × tentativa, máximo
+  `fila.max_tentativas`) e repetição automática em erro de rede/429/5xx.
+- **Custo**: `configuracoes.precos_ia` (painel → Provedor de IA → Tabela de preços), com cota grátis
+  mensal por provedor de busca. **Confira os preços no site de cada provedor antes de ligar** — os
+  valores iniciais são uma estimativa. Sem preço cadastrado para a combinação, a coleta não roda.
+- **Provedores** (`coleta_ia.busca` + `coleta_ia.modelo`): `claude_web_search` (Claude com web
+  search), `gemini_grounding` (Gemini com Google Search) e `serper` + extrator (`claude-*` ou
+  `gemini-*`). `brave`, `tavily` e `exa` são pontos de extensão (comentário no topo de
+  `functions/coletar/provedores.ts`). Com Claude Sonnet 5.5 a função liga o fallback do servidor
+  (`fallbacks: "default"`): se o modelo recusar, a Anthropic tenta outro modelo automaticamente.
+
+### Colocar no ar (uma vez)
+
+1. **SQL Editor**: rode `migrations/20261126000017_coleta_ia.sql` (depois da 15 e da 16).
+   Antes, ative em *Database → Extensions*: **pg_cron** e **pg_net** (se esquecer, a migration só
+   avisa; ative e rode de novo).
+2. **Secrets da Edge Function** (*Edge Functions → Secrets → Add new secret*):
+
+   | Nome | Onde pegar | Precisa? |
+   |---|---|---|
+   | `COLETA_SEGREDO` | invente um texto longo e aleatório (ex.: gerador de senhas, 40+ caracteres) | sempre |
+   | `ANTHROPIC_API_KEY` | console.anthropic.com → *API Keys* | para `claude_web_search` ou extrator `claude-*` |
+   | `GEMINI_API_KEY` | aistudio.google.com → *Get API key* | para `gemini_grounding` ou extrator `gemini-*` |
+   | `SERPER_API_KEY` | serper.dev → *API Key* | para `serper` |
+
+   `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` o Supabase já fornece à função.
+3. **Vault** (SQL Editor) — o disparo do pg_cron lê a URL e o segredo daqui, nunca do código:
+
+   ```sql
+   select vault.create_secret('https://SEU-PROJETO.supabase.co/functions/v1/coletar', 'coleta_url');
+   select vault.create_secret('O MESMO TEXTO DO COLETA_SEGREDO', 'coleta_segredo');
+   ```
+   (para trocar depois: `select vault.update_secret(id, 'novo valor') from vault.secrets where name = 'coleta_segredo';`)
+4. **Deploy da Edge Function** (Supabase CLI, na pasta do projeto):
+
+   ```
+   npx supabase login
+   npx supabase link --project-ref SEU-PROJETO
+   npx supabase functions deploy coletar --no-verify-jwt
+   ```
+   `--no-verify-jwt` porque o pg_cron chama com o segredo; a função confere o segredo ou o login de
+   um admin por conta própria.
+5. **Piloto** (painel → aba **Piloto** → *Nova rodada do piloto*): roda Jundiaí, São Paulo, Alfenas,
+   Borá e Paraisópolis em cada combinação de `coleta_ia.piloto_combinacoes` e grava em
+   `piloto_resultados` (não publica). Compare preenchidos, inválidos, custo e tempo; abra os links
+   das fontes. **Faz chamadas pagas.**
+6. Escolha a combinação no cartão **Provedor de IA**, confira os preços e **ligue a coleta** (a caixa
+   no mesmo cartão = `configuracoes.coleta_ia_ativa`). O site passa de "em breve" para "coletando…".
+
+### Testes locais (sem gastar)
+
+- Edge Function (respostas simuladas dos provedores): `node --test supabase/functions/coletar/testes/`
+- Banco: `testes/coleta_ia.sql` roda as funções da migration 17 com cidades fictícias.
+  **Só num banco de teste** (ele liga a coleta e grava dados de exemplo), nunca no de produção.

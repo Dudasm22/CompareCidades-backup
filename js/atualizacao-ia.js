@@ -1,14 +1,14 @@
 // ===================== ATUALIZAÇÃO IA (painel) =====================
 // Mostra os números reais do banco e o histórico de public.execucoes.
-// O disparo da coleta (Edge Function) entra na próxima etapa.
+// A coleta com IA (Edge Function "coletar") e seus controles ficam em js/coleta-admin.js.
 function badgeStatusExecucao(status) {
     const ok = status === 'sucesso';
     const cor = ok ? 'bg-emerald-100 text-emerald-700'
               : status === 'sem_novidade' ? 'bg-slate-100 text-slate-600'
               : status === 'rodando' ? 'bg-indigo-100 text-indigo-700'
-              : status === 'parcial' ? 'bg-amber-100 text-amber-700'
+              : status === 'parcial' || status === 'limite_atingido' ? 'bg-amber-100 text-amber-700'
               : 'bg-red-100 text-red-700';
-    const texto = status === 'sem_novidade' ? 'sem novidade' : status;
+    const texto = status === 'sem_novidade' ? 'sem novidade' : status === 'limite_atingido' ? 'limite atingido' : status;
     return `<span class="text-[10px] font-black px-2 py-0.5 rounded-full nowrap ${cor}">${escaparHtml(texto)}</span>`;
 }
 function dataHoraBR(iso) {
@@ -23,7 +23,7 @@ async function carregarHistoricoIA() {
         sb.from('municipios').select('id', { count: 'exact', head: true }),
         sb.from('indicadores').select('id', { count: 'exact', head: true }).eq('origem', 'ia'),
         sb.from('execucoes')
-          .select('id,origem,fonte,status,inicio,municipios,campos_consultados,campos_alterados,custo_usd,erro')
+          .select('id,origem,fonte,status,inicio,municipios,campos_consultados,campos_alterados,campos_revisao,campos_invalidos,variacao_media_pct,buscas,tokens_entrada,tokens_saida,modelo,provedor_busca,grupo_id,custo_usd,erro')
           .order('inicio', { ascending: false }).limit(50),
         sb.from('fontes_dados')
           .select('id,nome,indicadores,modo,frequencia,como_rodar,ultimo_periodo,ultima_verificacao,ultima_atualizacao,ultimo_status,ultimo_resumo')
@@ -45,9 +45,15 @@ async function carregarHistoricoIA() {
         ult.innerHTML  = '<span class="text-slate-400 italic">Nenhuma atualização registrada.</span>';
         return;
     }
-    const resumo = h => `${h.municipios||0} cidade(s) • ${h.campos_alterados||0} de ${h.campos_consultados||0} campos alterados • US$ ${Number(h.custo_usd||0).toFixed(4)}`
+    // execuções da IA (sem fonte) mostram buscas, tokens, revisão, inválidos e variação média
+    const resumo = h => `${h.municipios||0} cidade(s) • ${h.campos_alterados||0} de ${h.campos_consultados||0} campos alterados`
+                      + (h.fonte ? '' : ` • ${h.campos_revisao||0} p/ revisão • ${h.campos_invalidos||0} inválido(s)`
+                          + (h.variacao_media_pct != null ? ` • variação média ${Number(h.variacao_media_pct).toLocaleString('pt-BR')}%` : '')
+                          + ` • ${h.buscas||0} busca(s) • ${Number(h.tokens_entrada||0).toLocaleString('pt-BR')}/${Number(h.tokens_saida||0).toLocaleString('pt-BR')} tokens`)
+                      + ` • US$ ${Number(h.custo_usd||0).toFixed(4)}`
                       + (h.erro ? ` • ${escaparHtml(h.erro)}` : '');
-    const rotulo = h => escaparHtml(h.fonte ? `${nomeFonte(h.fonte)} · ${h.origem}` : h.origem);
+    const rotulo = h => escaparHtml(h.fonte ? `${nomeFonte(h.fonte)} · ${h.origem}`
+                                            : `IA · grupo ${h.grupo_id ?? '—'} · ${h.origem} · ${h.provedor_busca || '—'} + ${h.modelo || '—'}`);
     const u = hist[0];
     ult.innerHTML = `<div class="space-y-1"><div class="font-black text-slate-800 text-sm">${dataHoraBR(u.inicio)}</div><div class="text-[10px] text-slate-500">${rotulo(u)}</div><div class="flex gap-2 mt-1 items-center">${badgeStatusExecucao(u.status)}<span class="text-[10px] text-slate-500">${resumo(u)}</span></div></div>`;
     cont.innerHTML = hist.map(h => `<div class="px-5 py-3 flex items-center justify-between"><div><div class="text-xs font-bold text-slate-800">${dataHoraBR(h.inicio)} <span class="text-slate-400 font-normal">· ${rotulo(h)}</span></div><div class="text-[10px] text-slate-400 mt-0.5">${resumo(h)}</div></div>${badgeStatusExecucao(h.status)}</div>`).join('');
