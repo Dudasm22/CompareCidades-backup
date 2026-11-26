@@ -12,18 +12,23 @@
 #loginOverlay { display:none; }
 
 /* Tabela comparativa responsiva
-   - Banners laterais (160px cada) só em tela larga; abaixo disso espremiam a tabela.
-     !important porque o banners.js grava display:block direto no elemento.
-   - Abaixo de 1024px a tabela rola para o lado (em vez de cortar) e a coluna
-     "Sub-Agrupador" some (o nome do grupo já aparece na faixa cinza). */
+   - Até 1279px a tabela fica compacta para caber entre os banners laterais (160px cada):
+     some a coluna "Sub-Agrupador" (o nome do grupo já aparece na faixa cinza) e as
+     células ficam mais estreitas.
+   - Abaixo de 1024px (tablet/celular) os banners laterais somem e, se ainda não couber,
+     a tabela rola para o lado em vez de cortar.
+     !important porque o banners.js grava display:block direto no elemento. */
 @media (max-width: 1279px) {
-    #bannerEsq, #bannerDir { display: none !important; }
-}
-@media (max-width: 1023px) {
-    .tabela-mestre { min-width: 560px; }
     .tabela-mestre th:first-child,
     .tabela-mestre tbody tr:not([onclick]) > td:first-child:not([colspan]) { display: none; }
-    .tabela-mestre td, .tabela-mestre th { padding-left: .6rem; padding-right: .6rem; }
+    .tabela-mestre { font-size: .75rem; }
+    .tabela-mestre td, .tabela-mestre th { padding-left: .5rem; padding-right: .5rem; }
+    /* só as colunas de valor das cidades quebram palavras longas sem espaço */
+    .tabela-mestre td:nth-child(4), .tabela-mestre td:nth-child(5) { overflow-wrap: anywhere; }
+}
+@media (max-width: 1023px) {
+    #bannerEsq, #bannerDir { display: none !important; }
+    .tabela-mestre { min-width: 560px; }
 }
 
 /* Impressão (Ctrl+P / Salvar como PDF): só a tabela, na largura da folha,
