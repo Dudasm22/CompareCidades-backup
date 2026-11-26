@@ -89,7 +89,7 @@ function inicializarTabelaMestre() {
             if (!gruposOcultos.hasOwnProperty(chaveGrupo)) gruposOcultos[chaveGrupo] = false;
             const idx = chavesGrupos.push(chaveGrupo) - 1;
             const ic = gruposOcultos[chaveGrupo]?'fa-chevron-right':'fa-chevron-down';
-            html.push(`<tr onclick="toggleGrupo(${idx})" class="bg-slate-100 font-bold text-slate-800 text-[11px] uppercase tracking-wide cursor-pointer hover:bg-slate-200 transition-all select-none"><td colspan="7" class="p-2 pl-6 flex items-center justify-between"><span>${escaparHtml(ultimoSubbloco)}</span><i class="fa-solid ${ic} text-slate-500 text-[10px] mr-2"></i></td></tr>`);
+            html.push(`<tr onclick="toggleGrupo(${idx})" class="bg-slate-100 font-bold text-slate-800 text-[11px] uppercase tracking-wide cursor-pointer hover:bg-slate-200 transition-all select-none"><td colspan="7" class="p-2 pl-6"><div class="flex items-center justify-between"><span>${escaparHtml(ultimoSubbloco)}</span><i class="fa-solid ${ic} text-slate-500 text-[10px] mr-2"></i></div></td></tr>`);
         }
         const ocultarClasse = gruposOcultos[chaveGrupo] ? 'hidden' : '';
 

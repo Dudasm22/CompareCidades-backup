@@ -10,3 +10,36 @@
 .param-cidade-btn.active, #pcju { background:var(--teal); color:#fff; }
 #adminOverlay { display:none; }
 #loginOverlay { display:none; }
+
+/* Tabela comparativa responsiva
+   - Banners laterais (160px cada) só em tela larga; abaixo disso espremiam a tabela.
+     !important porque o banners.js grava display:block direto no elemento.
+   - Abaixo de 1024px a tabela rola para o lado (em vez de cortar) e a coluna
+     "Sub-Agrupador" some (o nome do grupo já aparece na faixa cinza). */
+@media (max-width: 1279px) {
+    #bannerEsq, #bannerDir { display: none !important; }
+}
+@media (max-width: 1023px) {
+    .tabela-mestre { min-width: 560px; }
+    .tabela-mestre th:first-child,
+    .tabela-mestre tbody tr:not([onclick]) > td:first-child:not([colspan]) { display: none; }
+    .tabela-mestre td, .tabela-mestre th { padding-left: .6rem; padding-right: .6rem; }
+}
+
+/* Impressão (Ctrl+P / Salvar como PDF): só a tabela, na largura da folha,
+   sem anúncios, cabeçalho fixo, botões e questionário. */
+@media print {
+    @page { margin: 12mm 10mm; }
+    header, #secaoQuestionario, #bannerTopo, #bannerRodape, #bannerEsq, #bannerDir,
+    #adminOverlay, #loginOverlay { display: none !important; }
+    body { background: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .max-w-7xl { max-width: none !important; padding-left: 0 !important; padding-right: 0 !important; margin-top: 0 !important; }
+    .tabela-mestre { min-width: 0 !important; font-size: 9pt !important; }
+    .tabela-mestre th:first-child,
+    .tabela-mestre tbody tr:not([onclick]) > td:first-child:not([colspan]) { display: none; }
+    .tabela-mestre td, .tabela-mestre th { padding: 4px 6px !important; }
+    .tabela-mestre thead { display: table-header-group; }   /* repete o cabeçalho em cada página */
+    .tabela-mestre tr { break-inside: avoid; }
+    main > div { overflow: visible !important; box-shadow: none !important; }
+    .fa-circle-info, .fa-chevron-down, .fa-chevron-right { display: none !important; }
+}
