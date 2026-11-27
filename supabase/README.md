@@ -23,8 +23,9 @@ Cole e rode **um arquivo por vez, nesta ordem**. Cada arquivo roda numa transaç
 | 15 | `migrations/20261126000015_corrigir_nomes_educacao.sql` | corrige "Ensino Médio" e "Engenharia Mecânica" |
 | 16 | `migrations/20261126000016_banners_adsense.sql` | banners no banco + Google AdSense |
 | 17 | `migrations/20261126000017_coleta_ia.sql` | **coleta com IA**: configurações, preços, temperatura nova, fila, gravação com validação e revisão, piloto, agendamento |
+| 18 | `migrations/20261127000018_padroes_coleta.sql` | padrões de fábrica num lugar só (`configuracoes.padroes_coleta`), intervalos mensal 90 / custo anual 365 / anual 365 e "Voltar ao padrão" no painel |
 
-As migrations 7 a 17 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10, a 11 e a 14 depois; se rodar a 11, rode a 14 depois).
+As migrations 7 a 18 podem rodar de novo sem duplicar nada (se rodar a 7 de novo, rode a 10, a 11 e a 14 depois; se rodar a 11, rode a 14 depois).
 
 ## Cargas de dados abertos
 
@@ -183,5 +184,5 @@ pg_cron a cada minuto (cc-coleta-disparo) → disparar_coleta() → pg_net → E
 ### Testes locais (sem gastar)
 
 - Edge Function (respostas simuladas dos provedores): `node --test supabase/functions/coletar/testes/`
-- Banco: `testes/coleta_ia.sql` roda as funções da migration 17 com cidades fictícias.
+- Banco: `testes/coleta_ia.sql` (migration 17) e `testes/padroes_coleta.sql` (migration 18) com cidades fictícias.
   **Só num banco de teste** (ele liga a coleta e grava dados de exemplo), nunca no de produção.

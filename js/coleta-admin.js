@@ -51,7 +51,7 @@ async function carregarColetaAdmin() {
     if (!sb) return;
     try {
         const [conf, grupos, painel, sug] = await Promise.all([
-            lerConfiguracoes(['coleta_ia', 'precos_ia', 'temperatura', 'coleta_ia_ativa', 'fila']),
+            lerConfiguracoes(['coleta_ia', 'precos_ia', 'temperatura', 'coleta_ia_ativa', 'fila', 'padroes_coleta']),
             sb.from('grupos').select('*').order('ordem'),
             sb.rpc('coleta_painel'),
             sb.rpc('sugestoes_intervalo'),
@@ -60,6 +60,7 @@ async function carregarColetaAdmin() {
         if (painel.error) throw new Error(painel.error.message + ' (rode a migration 17)');
         _coleta = {
             cfg: conf.coleta_ia || {}, precos: conf.precos_ia || {}, temp: conf.temperatura || {},
+            padroes: conf.padroes_coleta || { grupos: {}, temperatura: {} },   // migration 18
             ativa: conf.coleta_ia_ativa === true, fila: conf.fila || {},
             grupos: grupos.data || [], painel: painel.data || {}, sugestoes: sug.error ? [] : (sug.data || []),
         };
@@ -208,10 +209,19 @@ async function alternarColetaIa(ligar, caixa) {
 // ---------------------------------------------------------------------
 // Cidades (temperatura)
 // ---------------------------------------------------------------------
+// "padrão: 90 dias" ao lado do campo; em laranja quando o valor atual é diferente
+function rotuloPadrao(atual, padrao, unidade = '') {
+    if (padrao === undefined) return '';
+    const txt = padrao == null ? 'só se faltar' : `${padrao}${unidade}`;
+    const mudou = (atual ?? null) !== (padrao ?? null);
+    return `<span class="font-normal ${mudou ? 'text-amber-600' : 'text-slate-400'}" data-padrao>padrão: ${escaparHtml(txt)}${mudou ? ' · alterado' : ''}</span>`;
+}
+
 function renderizarCidades() {
     const { temp, fila, painel } = _coleta;
+    const pt = _coleta.padroes.temperatura || {};
     const t = painel.temperaturas || {};
-    const campo = (id, rot, val, ajuda) => `<div><label class="font-bold text-slate-600 block mb-1">${rot}</label><input id="${id}" value="${val ?? ''}" class="${CLS_INPUT}">${ajuda ? `<p class="text-[10px] text-slate-400 mt-1">${ajuda}</p>` : ''}</div>`;
+    const campo = (id, rot, val, ajuda, chave) => `<div><label class="font-bold text-slate-600 mb-1 flex flex-wrap justify-between gap-x-2">${rot} ${chave ? rotuloPadrao(val, pt[chave]) : ''}</label><input id="${id}" value="${val ?? ''}" class="${CLS_INPUT}">${ajuda ? `<p class="text-[10px] text-slate-400 mt-1">${ajuda}</p>` : ''}</div>`;
     document.getElementById('cartaoCidades').innerHTML = `
         <h4 class="font-black text-slate-900 text-sm mb-3 flex items-center gap-2"><i class="fa-solid fa-temperature-half text-rose-500"></i> Cidades</h4>
         <div class="grid grid-cols-4 gap-2 mb-4 text-center">
@@ -221,16 +231,28 @@ function renderizarCidades() {
             <div class="bg-slate-50 rounded-lg p-2"><div class="text-lg font-black text-slate-600">${Number(t.fria_total ?? 0).toLocaleString('pt-BR')}</div><div class="text-[10px] text-slate-500">frias no total</div></div>
         </div>
         <div class="grid grid-cols-2 gap-3">
-            ${campo('tpPesquisas', 'Pesquisas para ativar', temp.pesquisas_para_ativar ?? 3, 'sessões diferentes')}
-            ${campo('tpJanela', 'Janela (dias)', temp.janela_ativacao_dias ?? 30, 'em quantos dias contar as pesquisas')}
-            ${campo('tpAtiva', 'Ativa por (dias)', temp.ativa_dias ?? 30, 'desde a última pesquisa')}
-            ${campo('tpMorna', 'Morna por (dias)', temp.morna_dias ?? 180, 'depois disso, fria')}
-            ${campo('tpMult', 'Multiplicador da morna', temp.multiplicador_morna ?? 2, 'intervalo × N nas mornas')}
+            ${campo('tpPesquisas', 'Pesquisas para ativar', temp.pesquisas_para_ativar ?? 3, 'sessões diferentes', 'pesquisas_para_ativar')}
+            ${campo('tpJanela', 'Janela (dias)', temp.janela_ativacao_dias ?? 30, 'em quantos dias contar as pesquisas', 'janela_ativacao_dias')}
+            ${campo('tpAtiva', 'Ativa por (dias)', temp.ativa_dias ?? 30, 'desde a última pesquisa', 'ativa_dias')}
+            ${campo('tpMorna', 'Morna por (dias)', temp.morna_dias ?? 180, 'depois disso, fria', 'morna_dias')}
+            ${campo('tpMult', 'Multiplicador da morna', temp.multiplicador_morna ?? 2, 'intervalo × N nas mornas', 'multiplicador_morna')}
             ${campo('tpLimiteDia', 'Cidades sob demanda por dia', fila.max_cidades_sob_demanda_por_dia ?? 30, 'acima disso vão para a rotina')}
         </div>
         <p class="text-[10px] text-slate-400 mt-3">Ativa: prioritária, ou N pesquisas na janela. Morna: N pesquisas nos últimos dias da morna. Fria: fora da rotina — só coleta quando alguém pesquisa e o dado passou da idade mínima do grupo. ${t.prioritarias ? `${t.prioritarias} prioritária(s).` : ''}</p>
-        <button onclick="salvarCidades()" class="mt-3 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg cursor-pointer"><i class="fa-solid fa-floppy-disk mr-1"></i> Salvar regras das cidades</button>
+        <div class="flex gap-2 mt-3">
+            <button onclick="salvarCidades()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg cursor-pointer"><i class="fa-solid fa-floppy-disk mr-1"></i> Salvar regras das cidades</button>
+            <button onclick="restaurarPadraoTemperatura()" class="border border-slate-300 text-slate-600 hover:bg-slate-50 font-bold px-3 py-2 rounded-lg cursor-pointer nowrap"><i class="fa-solid fa-rotate-left mr-1"></i> Voltar ao padrão</button>
+        </div>
         <div id="iaMsgCidades"></div>`;
+}
+
+async function restaurarPadraoTemperatura() {
+    const p = _coleta.padroes.temperatura || {};
+    if (!confirm(`Voltar as regras das cidades ao padrão?\n\n${p.pesquisas_para_ativar} pesquisas em ${p.janela_ativacao_dias} dias para ativar · ativa por ${p.ativa_dias} dias · morna por ${p.morna_dias} dias · multiplicador ${p.multiplicador_morna}\n\n(Cidades sob demanda por dia não muda.)`)) return;
+    const { error } = await sb.rpc('restaurar_padrao_temperatura');
+    if (error) return msgColeta('iaMsgCidades', 'Não restaurou: ' + error.message, false);
+    await carregarColetaAdmin();
+    msgColeta('iaMsgCidades', 'Regras das cidades de volta ao padrão.', true);
 }
 
 async function salvarCidades() {
@@ -243,6 +265,7 @@ async function salvarCidades() {
         if (!Number.isInteger(limiteDia) || limiteDia < 0) throw new Error('cidades por dia precisa ser inteiro ≥ 0');
         await salvarConfiguracao('temperatura', v);
         await salvarConfiguracao('fila', { max_cidades_sob_demanda_por_dia: limiteDia });
+        await carregarColetaAdmin();
         msgColeta('iaMsgCidades', 'Salvo — vale no próximo cálculo de temperatura (rotina diária ou próxima pesquisa).', true);
     } catch (e) { msgColeta('iaMsgCidades', 'Não salvou: ' + e.message, false); }
 }
@@ -267,16 +290,17 @@ function renderizarGrupos() {
             + `<option value="personalizado" ${personalizado ? 'selected' : ''}>personalizado…</option>`
             + `<option value="nunca" ${g.intervalo_dias == null ? 'selected' : ''}>nunca (só se faltar)</option>`;
         const idade = idades[g.chave];
+        const pg = (_coleta.padroes.grupos || {})[g.chave] || {};
         return `<div class="bg-white rounded-xl p-5 shadow-sm border ${g.ativo ? 'border-slate-200' : 'border-slate-200 opacity-70'} text-xs">
             <div class="flex items-start justify-between mb-3">
                 <div><h4 class="font-black text-slate-900 text-sm">${escaparHtml(g.nome)}</h4><div class="text-[10px] text-slate-400">${escaparHtml(g.descricao || '')}</div></div>
                 <label class="flex items-center gap-1 font-bold text-slate-600 nowrap"><input type="checkbox" id="gAtivo${g.id}" ${g.ativo ? 'checked' : ''}> ativo</label>
             </div>
             <div class="grid grid-cols-2 gap-2">
-                <div class="col-span-2"><label class="font-bold text-slate-600 block mb-1">Recoletar</label>
+                <div class="col-span-2"><label class="font-bold text-slate-600 mb-1 flex flex-wrap justify-between gap-x-2">Recoletar ${rotuloPadrao(g.intervalo_dias ?? null, pg.intervalo_dias, ' dias')}</label>
                     <div class="flex gap-2"><select id="gInt${g.id}" onchange="document.getElementById('gIntP${g.id}').classList.toggle('hidden', this.value!=='personalizado')" class="${CLS_INPUT} bg-white">${opcoes}</select>
                     <input id="gIntP${g.id}" value="${personalizado ? g.intervalo_dias : ''}" placeholder="dias" class="${CLS_INPUT} w-20 ${personalizado ? '' : 'hidden'}"></div></div>
-                <div class="col-span-2"><label class="font-bold text-slate-600 block mb-1">Idade mínima p/ coletar quando alguém pesquisa (dias)</label>
+                <div class="col-span-2"><label class="font-bold text-slate-600 mb-1 flex flex-wrap justify-between gap-x-2">Idade mínima p/ coletar quando alguém pesquisa (dias) ${rotuloPadrao(idade ?? null, pg.idade_minima_sob_demanda_dias, ' dias')}</label>
                     <input id="gIdade${g.id}" value="${idade ?? ''}" placeholder="vazio = só se faltar o dado" class="${CLS_INPUT}"></div>
                 <div><label class="font-bold text-slate-600 block mb-1">Gasto máx. por rodada (US$)</label><input id="gGasto${g.id}" value="${g.limite_gasto_usd}" class="${CLS_INPUT}"></div>
                 <div><label class="font-bold text-slate-600 block mb-1">Variação p/ revisão (%)</label><input id="gVar${g.id}" value="${g.limite_variacao_pct}" class="${CLS_INPUT}"></div>
@@ -289,9 +313,22 @@ function renderizarGrupos() {
                 <button onclick="salvarGrupo(${g.id})" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg cursor-pointer"><i class="fa-solid fa-floppy-disk mr-1"></i> Salvar</button>
                 <button onclick="rodarGrupoAgora(${g.id})" title="Coloca todas as cidades ativas na fila deste grupo e dispara a coleta" class="flex-1 border border-indigo-300 text-indigo-700 hover:bg-indigo-50 font-bold py-2 rounded-lg cursor-pointer"><i class="fa-solid fa-play mr-1"></i> Rodar agora</button>
             </div>
+            <button onclick="restaurarPadraoGrupo(${g.id})" class="mt-2 w-full text-slate-500 hover:text-slate-800 font-bold py-1 cursor-pointer"><i class="fa-solid fa-rotate-left mr-1"></i> Voltar ao padrão (intervalo e idade mínima)</button>
             <div id="gMsg${g.id}"></div>
         </div>`;
     }).join('');
+}
+
+async function restaurarPadraoGrupo(id) {
+    const g = _coleta.grupos.find(x => x.id === id);
+    const p = (_coleta.padroes.grupos || {})[g.chave];
+    if (!p) return msgColeta('gMsg' + id, 'Este grupo não tem padrão cadastrado (rode a migration 18).', false);
+    const dias = v => v == null ? 'só se faltar o dado' : `${v} dias`;
+    if (!confirm(`Voltar "${g.nome}" ao padrão?\n\nRecoletar: ${p.intervalo_dias == null ? 'nunca (só se faltar)' : `a cada ${p.intervalo_dias} dias`}\nIdade mínima sob demanda: ${dias(p.idade_minima_sob_demanda_dias)}\n\n(Gasto máximo, variação e ativo não mudam.)`)) return;
+    const { error } = await sb.rpc('restaurar_padrao_grupo', { p_grupo_id: id });
+    if (error) return msgColeta('gMsg' + id, 'Não restaurou: ' + error.message, false);
+    await carregarColetaAdmin();
+    msgColeta('gMsg' + id, 'De volta ao padrão.', true);
 }
 
 async function salvarGrupo(id) {
