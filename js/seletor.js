@@ -1,6 +1,7 @@
 // ===================== SELETOR DE CIDADES (UF → Município) =====================
 // Para Cidade A e Cidade B: escolhe a UF (opcional) e digita o nome da cidade.
-// A busca ignora acentos (função buscar_municipios no banco) e cobre os 5.571 municípios.
+// A busca ignora acentos e cobre os 5.571 municípios (com UF: lista da UF em cache;
+// sem UF: função buscar_municipios do banco, filtrada para "começa com").
 const sugestoesCidade = { A: [], B: [] };
 const realceCidade    = { A: -1, B: -1 };
 const timerBusca      = {};
@@ -47,27 +48,27 @@ function aoSairCidade(slot) {
     }, 150);
 }
 
+// Sugestões enquanto digita: só cidades cujo nome COMEÇA com o que foi digitado
+// (sem acento: "sao" acha "São Paulo"). Com UF escolhida, a partir da 1ª letra e só
+// daquela UF; sem UF, a partir da 2ª letra, no Brasil todo. Campo vazio (ou mostrando
+// a cidade já escolhida) não abre lista; nada encontrado = lista fechada.
 async function atualizarSugestoes(slot) {
     if (!sb || !estado.carregado) return;
     const inp   = document.getElementById('inpCidade' + slot);
     const uf    = document.getElementById('selUf' + slot).value;
     const termo = inp.value.trim();
-    // Campo mostrando a cidade já escolhida: lista a UF inteira
-    const termoBusca = termo === rotuloCidade(estado.cidades[slot]) ? '' : termo;
-    const seq = ++seqBusca[slot];
+    const t     = termo === rotuloCidade(estado.cidades[slot]) ? '' : normalizarBusca(termo);
+    const seq   = ++seqBusca[slot];
 
+    if (t.length < (uf ? 1 : 2)) {
+        sugestoesCidade[slot] = [];
+        fecharSugestoes(slot);
+        return;
+    }
     let lista = [];
     try {
-        if (termoBusca.length >= 2) {
-            lista = await buscarMunicipios(termoBusca, uf);
-        } else if (uf) {
-            const todos = await listarMunicipiosDaUF(uf);
-            const t = normalizarBusca(termoBusca);
-            lista = t ? todos.filter(m => normalizarBusca(m.nome).startsWith(t)) : todos;
-        } else {
-            fecharSugestoes(slot);
-            return;
-        }
+        const base = uf ? await listarMunicipiosDaUF(uf) : await buscarMunicipios(termo, null);
+        lista = base.filter(m => normalizarBusca(m.nome).startsWith(t));
     } catch (e) {
         console.warn('CompareCidades: falha na busca de cidades', e);
         lista = [];
@@ -75,23 +76,20 @@ async function atualizarSugestoes(slot) {
     if (seq !== seqBusca[slot]) return;   // chegou uma busca mais nova
     sugestoesCidade[slot] = lista;
     realceCidade[slot] = lista.length ? 0 : -1;
-    renderizarSugestoes(slot, termoBusca.length >= 2 || !!uf);
+    renderizarSugestoes(slot, t.length);
 }
 
-function renderizarSugestoes(slot, mostrarVazio) {
+// tamanhoDigitado: quantas letras deixar em negrito no começo do nome
+function renderizarSugestoes(slot, tamanhoDigitado = 0) {
     const ul = document.getElementById('sugCidade' + slot);
     const lista = sugestoesCidade[slot];
-    if (!lista.length) {
-        if (!mostrarVazio) { fecharSugestoes(slot); return; }
-        ul.innerHTML = '<li class="px-3 py-2 text-slate-400 italic">Nenhuma cidade encontrada</li>';
-    } else {
-        ul.innerHTML = lista.map((m, i) =>
-            `<li onmousedown="event.preventDefault(); escolherCidade('${slot}', ${i})"
-                 class="px-3 py-1.5 cursor-pointer flex justify-between gap-3 ${i === realceCidade[slot] ? 'bg-indigo-50 text-indigo-700' : 'hover:bg-slate-50'}">
-                <span class="font-semibold truncate">${escaparHtml(m.nome)}</span>
-                <span class="text-slate-400 font-bold">${escaparHtml(m.uf)}</span>
-             </li>`).join('');
-    }
+    if (!lista.length) { fecharSugestoes(slot); return; }
+    ul.innerHTML = lista.map((m, i) =>
+        `<li onmousedown="event.preventDefault(); escolherCidade('${slot}', ${i})"
+             class="px-3 py-1.5 cursor-pointer flex justify-between gap-3 ${i === realceCidade[slot] ? 'bg-indigo-50 text-indigo-700' : 'hover:bg-slate-50'}">
+            <span class="truncate"><b>${escaparHtml(m.nome.slice(0, tamanhoDigitado))}</b>${escaparHtml(m.nome.slice(tamanhoDigitado))}</span>
+            <span class="text-slate-400 font-bold">${escaparHtml(m.uf)}</span>
+         </li>`).join('');
     ul.classList.remove('hidden');
     const ativo = ul.children[realceCidade[slot]];
     if (ativo) ativo.scrollIntoView({ block: 'nearest' });
@@ -109,7 +107,7 @@ function aoTeclaCidade(ev, slot) {
         ev.preventDefault();
         const passo = ev.key === 'ArrowDown' ? 1 : -1;
         realceCidade[slot] = (realceCidade[slot] + passo + lista.length) % lista.length;
-        renderizarSugestoes(slot, true);
+        renderizarSugestoes(slot, normalizarBusca(ev.target.value).length);
     } else if (ev.key === 'Enter') {
         ev.preventDefault();
         if (realceCidade[slot] >= 0 && lista[realceCidade[slot]]) escolherCidade(slot, realceCidade[slot]);

@@ -68,7 +68,7 @@ async function carregarColetaAdmin() {
         renderizarProvedor();
         renderizarCidades();
         renderizarGrupos();
-        renderizarSugestoes();
+        renderizarSugestoesIntervalo();
         atualizarBadgeRevisao(_coleta.painel.revisoes_pendentes);
     } catch (e) {
         document.getElementById('cartaoProvedor').innerHTML = `<div class="text-red-500 font-bold">Não foi possível carregar a coleta com IA: ${escaparHtml(e.message)}</div>`;
@@ -393,7 +393,7 @@ async function dispararColetaAgora(idMsg = 'iaMsgColeta') {
 // ---------------------------------------------------------------------
 // Sugestões de intervalo (grupos que quase não mudam)
 // ---------------------------------------------------------------------
-function renderizarSugestoes() {
+function renderizarSugestoesIntervalo() {
     const s = _coleta.sugestoes;
     const el = document.getElementById('cartaoSugestoes');
     if (!s.length) { el.innerHTML = ''; return; }
