@@ -161,11 +161,37 @@ function renderizarPreviaBanner(pos, src, linhas, titulo) {
     const vertical = h > w;
     box.innerHTML = `
         <p class="text-[10px] font-bold text-slate-500 mb-1">${escaparHtml(titulo)}</p>
-        <div class="rounded-lg border border-slate-200 p-2 flex justify-center" style="background:repeating-conic-gradient(#f1f5f9 0% 25%,#ffffff 0% 50%) 50%/16px 16px">
+        <div class="relative rounded-lg border border-slate-200 p-2 flex justify-center" style="background:repeating-conic-gradient(#f1f5f9 0% 25%,#ffffff 0% 50%) 50%/16px 16px">
             <img src="${escaparHtml(src)}" alt="Prévia do banner" style="${vertical ? 'height:240px;width:auto' : 'width:100%;max-width:' + w + 'px;height:auto'};aspect-ratio:${w}/${h};object-fit:contain;display:block">
+            <button type="button" onclick="removerImagemBanner('${pos}')" title="Tirar esta imagem" aria-label="Tirar esta imagem"
+                    class="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white/95 border border-slate-300 shadow text-slate-500 hover:bg-red-50 hover:text-red-600 hover:border-red-300 flex items-center justify-center cursor-pointer transition">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
         </div>
         ${linhas.map(l => `<p class="text-[10px] text-slate-500 mt-1">${escaparHtml(l)}</p>`).join('')}`;
     box.classList.remove('hidden');
+}
+
+// X da prévia: tira a imagem do cartão.
+//   - imagem escolhida e ainda não salva: descarta e volta a mostrar a imagem salva (se houver);
+//   - imagem já salva: limpa a URL e desliga o anúncio direto; sai do site ao clicar em Salvar
+//     (e o arquivo enviado pelo painel é apagado do Storage nessa hora).
+function removerImagemBanner(pos) {
+    const campo = document.getElementById(`b_${pos}_img`);
+    if (imagemGerada[pos]) {
+        URL.revokeObjectURL(imagemGerada[pos].previa);
+        delete imagemGerada[pos]; delete arquivoBanner[pos];
+        campo.placeholder = 'https://...';
+        // escolher o arquivo tinha marcado "ativo"; sem nenhuma imagem, desmarca
+        if (!campo.value.trim()) document.getElementById(`b_${pos}_ativo`).checked = false;
+        document.getElementById(`b_${pos}_status`).classList.add('hidden');
+        previaDaUrl(pos);
+        return;
+    }
+    campo.value = '';
+    document.getElementById(`b_${pos}_ativo`).checked = false;
+    previaDaUrl(pos);
+    if (urlSalva[pos]) avisoCartaoBanner(pos, 'Imagem retirada. Clique em Salvar para tirar do site.', true);
 }
 
 // ── Prévia "Como vai ficar no site" ──
