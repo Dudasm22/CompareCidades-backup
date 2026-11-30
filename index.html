@@ -553,9 +553,11 @@
 
         <!-- Seletor de cidades -->
         <div class="flex flex-wrap items-center justify-center gap-3 p-2 rounded-xl border text-xs" style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.15)">
-            <div class="inline-flex p-0.5 rounded-lg" style="background:rgba(0,0,0,0.2)">
-                <button type="button" onclick="alternarEscopo(1)" id="btn1Cidade" class="px-4 py-1.5 font-bold rounded-md shadow-sm cursor-pointer text-white" style="background:var(--teal)">1 Cidade</button>
-                <button type="button" onclick="alternarEscopo(2)" id="btn2Cidades" class="px-4 py-1.5 font-bold rounded-md text-white/60 hover:text-white cursor-pointer">2 Cidades</button>
+            <!-- 1 Cidade / 2 Cidades: a pílula verde desliza até o botão sob o mouse (js/tabela.js) -->
+            <div id="seletorEscopo" class="relative inline-flex p-0.5 rounded-lg" style="background:rgba(0,0,0,0.2)" onmouseleave="moverPilulaEscopo()">
+                <span id="pilulaEscopo" class="pilula-escopo" aria-hidden="true"></span>
+                <button type="button" onclick="alternarEscopo(1)" onmouseenter="moverPilulaEscopo(this)" onfocus="moverPilulaEscopo(this)" id="btn1Cidade" class="btn-escopo ativo">1 Cidade</button>
+                <button type="button" onclick="alternarEscopo(2)" onmouseenter="moverPilulaEscopo(this)" onfocus="moverPilulaEscopo(this)" id="btn2Cidades" class="btn-escopo">2 Cidades</button>
             </div>
             <!-- Cidade A e Cidade B uma embaixo da outra, com rótulo, UF e campo alinhados -->
             <div class="flex flex-col gap-1.5">

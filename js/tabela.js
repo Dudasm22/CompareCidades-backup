@@ -3,8 +3,23 @@ let modoAtual = 1;
 const gruposOcultos = {};
 let chavesGrupos = [];
 
-const CLASSE_BTN_ATIVO   = "px-4 py-1.5 font-bold rounded-md bg-white text-indigo-600 shadow-sm cursor-pointer transition-all";
-const CLASSE_BTN_INATIVO = "px-4 py-1.5 font-bold rounded-md text-slate-300 hover:text-white cursor-pointer transition-all";
+// Pílula verde do seletor 1 Cidade / 2 Cidades: vai até o botão sob o mouse (ou com foco)
+// e, sem botão indicado, volta para o modo selecionado.
+function moverPilulaEscopo(botao) {
+    const pilula = document.getElementById('pilulaEscopo');
+    if (!pilula) return;
+    const alvo = botao || document.getElementById(modoAtual === 2 ? 'btn2Cidades' : 'btn1Cidade');
+    pilula.style.left  = alvo.offsetLeft + 'px';
+    pilula.style.width = alvo.offsetWidth + 'px';
+    document.querySelectorAll('#seletorEscopo .btn-escopo').forEach(b => b.classList.toggle('sob-pilula', b === alvo));
+}
+// posição inicial e quando a largura muda (fonte carregando, tela girando)
+(function () {
+    const sel = document.getElementById('seletorEscopo');
+    if (!sel) return;
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => moverPilulaEscopo()).observe(sel);
+    else window.addEventListener('load', () => moverPilulaEscopo());
+})();
 
 function rotuloCidade(c) { return c ? `${c.nome} / ${c.uf}` : ''; }
 
@@ -202,8 +217,9 @@ function alternarEscopo(modo, rerender=true) {
     const boxB   = document.getElementById('boxCidadeB');
     const colsB  = document.querySelectorAll('.colCidadeB');
     const colsComp = document.querySelectorAll('.colComp');
-    document.getElementById('btn1Cidade').className  = modo===1 ? CLASSE_BTN_ATIVO : CLASSE_BTN_INATIVO;
-    document.getElementById('btn2Cidades').className = modo===2 ? CLASSE_BTN_ATIVO : CLASSE_BTN_INATIVO;
+    document.getElementById('btn1Cidade').classList.toggle('ativo', modo===1);
+    document.getElementById('btn2Cidades').classList.toggle('ativo', modo===2);
+    moverPilulaEscopo();
     if (modo===1) {
         if(boxB) boxB.classList.add('hidden');
         colsB.forEach(el=>el.style.display='none'); colsComp.forEach(el=>el.style.display='none');
