@@ -150,6 +150,7 @@ async function reajustarArquivoBanner(pos) {
     if (escala === 1 && (iw < w || ih < h)) linhas.push('A imagem original é menor que o espaço e foi ampliada: pode ficar um pouco borrada.');
     if (/gif/.test(fonte.tipo)) linhas.push('GIF animado vira imagem parada.');
     renderizarPreviaBanner(pos, imagemGerada[pos].previa, linhas, 'Prévia — será enviada ao clicar em Salvar');
+    previaNoSite(pos);
     document.getElementById(`b_${pos}_img`).placeholder = 'preenchida ao salvar (imagem enviada)';
     document.getElementById(`b_${pos}_status`).classList.add('hidden');
 }
@@ -167,6 +168,105 @@ function renderizarPreviaBanner(pos, src, linhas, titulo) {
     box.classList.remove('hidden');
 }
 
+// ── Prévia "Como vai ficar no site" ──
+// Miniatura da página (desenhada numa tela de 1280 px e reduzida para caber no cartão)
+// com os 4 espaços nas posições e tamanhos reais. O espaço deste cartão mostra o que vai
+// aparecer de fato: anúncio direto (se ativo e com imagem), senão AdSense, senão demonstração.
+// Só um recorte da página: topo e rodapé mostram a faixa deles; laterais, a área do meio.
+const PAGINA_PREVIA = {
+    largura: 1280,
+    espacos: {   // x, y, largura, altura (px numa tela de 1280)
+        topo: [276, 124, 728, 90], esq: [16, 238, 160, 600], dir: [1104, 238, 160, 600], rod: [276, 862, 728, 90]
+    },
+    recorte: { topo: [0, 330], rod: [640, 980], esq: [0, 980], dir: [0, 980] }   // y inicial, y final
+};
+const observadorPrevia = typeof ResizeObserver !== 'undefined'
+    ? new ResizeObserver(entradas => entradas.forEach(e => ajustarEscalaPrevia(e.target)))
+    : null;
+
+function ajustarEscalaPrevia(caixa) {
+    const pagina = caixa.firstElementChild;
+    if (!pagina || !caixa.clientWidth) return;
+    const escala = caixa.clientWidth / PAGINA_PREVIA.largura;
+    pagina.style.transform = `scale(${escala})`;
+    caixa.style.height = (Number(caixa.dataset.altura) * escala) + 'px';
+}
+
+// O que este espaço vai mostrar no site, com os valores que estão no cartão agora
+function conteudoPrevistoBanner(pos) {
+    const url = document.getElementById(`b_${pos}_img`).value.trim();
+    const ativo = document.getElementById(`b_${pos}_ativo`).checked;
+    const slot = document.getElementById(`b_${pos}_adslot`).value.replace(/\s/g, '');
+    const cliente = (document.getElementById('adsenseCliente')?.value || '').trim();
+    const imagem = imagemGerada[pos]?.previa || (RE_URL.test(url) ? url : null);
+    if (ativo && imagem) return { tipo: 'direto', imagem, texto: 'Anúncio direto' + (imagemGerada[pos] ? ' (imagem ainda não salva)' : '') };
+    const motivo = imagem ? 'anúncio direto desligado' : 'sem imagem';
+    if (RE_ADSENSE_CLIENTE.test(cliente) && RE_ADSENSE_SLOT.test(slot)) return { tipo: 'adsense', texto: `Google AdSense (${motivo})` };
+    return { tipo: 'demo', texto: `Anúncio de demonstração (${motivo})` };
+}
+
+function previaNoSite(pos) {
+    const cartao = document.getElementById(`b_${pos}_salvar`);
+    if (!cartao) return;
+    let bloco = document.getElementById(`b_${pos}_site`);
+    if (!bloco) {
+        bloco = document.createElement('div');
+        bloco.id = `b_${pos}_site`;
+        cartao.parentNode.insertBefore(bloco, cartao);
+    }
+    const [w, h] = TAMANHO_BANNER[pos];
+    const [y0, y1] = PAGINA_PREVIA.recorte[pos];
+    const previsto = conteudoPrevistoBanner(pos);
+    const caixa = (p, [x, y, cw, ch]) => `position:absolute;left:${x}px;top:${y - y0}px;width:${cw}px;height:${ch}px`;
+
+    const espacos = Object.entries(PAGINA_PREVIA.espacos).map(([p, r]) => {
+        if (p !== pos) {
+            return `<div style="${caixa(p, r)};border:3px dashed #cbd5e1;border-radius:12px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;font:700 22px sans-serif">${escaparHtml(NOMES_BANNER[p])}</div>`;
+        }
+        let dentro;
+        if (previsto.tipo === 'direto') {
+            dentro = `<img src="${escaparHtml(previsto.imagem)}" alt="" style="display:block;margin:0 auto;width:100%;max-width:${w}px;height:auto;max-height:${h}px;aspect-ratio:${w}/${h};object-fit:contain;border-radius:12px">`;
+        } else if (previsto.tipo === 'adsense') {
+            dentro = `<div style="width:100%;height:100%;border-radius:12px;background:#fff;border:2px solid #e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#64748b;font:700 22px sans-serif;text-align:center"><span style="font-size:30px">Google AdSense</span><span style="font-weight:400">anúncio escolhido pelo Google</span></div>`;
+        } else {
+            dentro = `<div style="width:100%;height:100%;border-radius:12px;overflow:hidden">${DEMO_BANNERS[pos] || ''}</div>`;
+        }
+        return `<div style="${caixa(p, r)};outline:6px solid #00B5AF;outline-offset:6px;border-radius:12px">${dentro}</div>`;
+    }).join('');
+
+    const altura = y1 - y0;
+    bloco.innerHTML = `
+        <p class="text-slate-500 font-bold mb-1 flex items-center gap-1.5"><i class="fa-solid fa-eye text-teal-500"></i> Como vai ficar no site</p>
+        <div class="previa-site rounded-lg border border-slate-200 overflow-hidden relative bg-slate-50" data-altura="${altura}">
+            <div style="position:absolute;left:0;top:0;width:${PAGINA_PREVIA.largura}px;height:${altura}px;transform-origin:0 0">
+                <div style="position:absolute;left:0;top:${-y0}px;width:1280px;height:80px;background:linear-gradient(90deg,#fff 0,#fff 312px,#1B3068 376px,#1B3068 100%)">
+                    <img src="assets/logo.png" alt="" style="position:absolute;left:16px;top:12px;height:56px">
+                    <div style="position:absolute;left:470px;top:16px;width:520px;height:48px;border-radius:12px;background:rgba(255,255,255,.1)"></div>
+                    <div style="position:absolute;right:16px;top:20px;width:150px;height:40px;border-radius:10px;background:#00B5AF"></div>
+                </div>
+                <div style="position:absolute;left:192px;top:${238 - y0}px;width:896px;height:600px;border-radius:16px;background:#fff;border:2px solid #e2e8f0;padding:28px">
+                    ${Array.from({ length: 12 }, (_, i) => `<div style="height:16px;margin:0 0 30px;border-radius:8px;background:#e2e8f0;width:${[90, 70, 80, 60][i % 4]}%"></div>`).join('')}
+                </div>
+                ${espacos}
+            </div>
+        </div>
+        <p class="text-[10px] text-slate-400 mt-1">Neste espaço: <b class="text-slate-600">${escaparHtml(previsto.texto)}</b>. Página reduzida (tela de 1280 px); no site o banner tem ${w} × ${h} px.</p>`;
+    const area = bloco.querySelector('.previa-site');
+    ajustarEscalaPrevia(area);
+    if (observadorPrevia) observadorPrevia.observe(area);
+}
+
+// Ligar/desligar o anúncio, mudar o AdSense: atualiza a prévia na hora
+document.addEventListener('input', aoMudarCampoBanner);
+document.addEventListener('change', aoMudarCampoBanner);
+function aoMudarCampoBanner(ev) {
+    const id = ev.target && ev.target.id;
+    if (!id) return;
+    const m = id.match(/^b_(topo|esq|dir|rod)_(ativo|adslot)$/);
+    if (m) previaNoSite(m[1]);
+    else if (id === 'adsenseCliente') POSICOES_BANNER.forEach(previaNoSite);
+}
+
 // Imagem por URL: só mostra a prévia e avisa se a proporção não bate
 function mostrarPreviaUrlBanner(pos) {
     // digitou uma URL: ela passa a valer no lugar da imagem escolhida no computador
@@ -181,6 +281,7 @@ function mostrarPreviaUrlBanner(pos) {
 const timerPreviaUrl = {};
 
 function previaDaUrl(pos) {
+    previaNoSite(pos);
     const url = document.getElementById(`b_${pos}_img`).value.trim();
     const box = document.getElementById(`b_${pos}_previa`);
     if (!RE_URL.test(url)) { box.classList.add('hidden'); return; }
@@ -307,6 +408,7 @@ async function salvarBanner(pos) {
             : 'Anúncio direto desligado: neste espaço aparece o anúncio de demonstração.';
         avisoCartaoBanner(pos, `Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ${noAr}`, true);
         mostrarCardBanner({ titulo: `${nome} salvo!`, texto: noAr, ok: true, imagem: ativo && img ? img : null });
+        previaNoSite(pos);
         renderizarBanners();
     } catch (e) {
         // imagem subiu mas o banner não foi gravado: não deixa arquivo solto no Storage
