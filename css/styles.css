@@ -3,13 +3,28 @@
 .row-hover:hover { background-color: rgba(241,245,249,0.5); }
 .param-card { background-color:rgba(248,250,252,0.95); border:1px solid #e2e8f0; padding:1.25rem; border-radius:0.75rem; }
 .banner-slot { display:flex; align-items:center; justify-content:center; background:repeating-linear-gradient(45deg,#f1f5f9,#f1f5f9 8px,#e2e8f0 8px,#e2e8f0 16px); border:2px dashed #cbd5e1; color:#94a3b8; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; text-align:center; }
-.banner-img { display:flex; align-items:stretch; justify-content:center; }
-.banner-img img { width:100%; height:100%; object-fit:cover; }
+.banner-img { display:block; }
 .admin-tab.active { background:var(--teal); color:#fff; }
 .admin-tab { transition:all .15s; }
 .param-cidade-btn.active, #pcju { background:var(--teal); color:#fff; }
 #adminOverlay { display:none; }
 #loginOverlay { display:none; }
+
+/* Cabeçalho: branco atrás da logo e o degradê para o azul só DEPOIS dela.
+   A posição é em pixels a partir do fim da logo (288px de largura), então não
+   depende do tamanho da tela. --logo-fim = onde a logo termina.
+   - site: conteúdo centralizado em 1280px (max-w-7xl) com 16px de margem;
+   - painel admin: logo a 24px da borda (px-6).
+   Abaixo de 1024px o cabeçalho empilha (logo em cima): degradê de cima para baixo. */
+.cabecalho-degrade { --logo-fim: calc(max(0px, 50% - 640px) + 304px); }
+.cabecalho-degrade-admin { --logo-fim: 312px; }
+.cabecalho-degrade, .cabecalho-degrade-admin {
+    background: linear-gradient(90deg, #ffffff 0, #ffffff calc(var(--logo-fim) + 8px), var(--navy) calc(var(--logo-fim) + 72px), var(--navy) 100%);
+}
+@media (max-width: 1023px) {
+    .cabecalho-degrade { background: linear-gradient(180deg, #ffffff 0, #ffffff 70px, var(--navy) 96px, var(--navy) 100%); }
+}
+.rotulo-cidade { display:inline-block; width:3.75rem; text-align:right; }
 
 /* Tabela comparativa responsiva
    - Até 1279px a tabela fica compacta para caber entre os banners laterais (160px cada):

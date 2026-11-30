@@ -22,14 +22,203 @@ async function lerBannersDoBanco() {
     return { linhas, cliente: RE_ADSENSE_CLIENTE.test(cliente || '') ? cliente : null };
 }
 
-function mensagemBanner(texto, ok) {
-    const fb = document.getElementById('bannerFeedback');
-    if (!fb) return;
-    fb.className = 'mt-4 text-xs font-bold rounded-lg px-4 py-3 flex items-center gap-2 border ' +
+// Tamanho exato de cada espaço (largura × altura, em px)
+const TAMANHO_BANNER = { topo: [728, 90], esq: [160, 600], dir: [160, 600], rod: [728, 90] };
+const BUCKET_BANNERS = 'banners';
+const arquivoBanner = {};   // pos → { img, nome, tipo }   imagem escolhida no computador
+const imagemGerada  = {};   // pos → { blob, tipo, ext, previa }   já no tamanho do espaço, falta enviar
+const urlSalva      = {};   // pos → imagem_url gravada no banco (para apagar a antiga ao trocar)
+
+// ── Card de confirmação (só no painel admin) ──
+// Aparece no canto da tela, por cima do painel, e some sozinho quando deu certo.
+function mostrarCardBanner({ titulo, texto, ok, imagem }) {
+    const card = document.getElementById('cardBannerSalvo');
+    if (!card) return;
+    card.innerHTML = `
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 border-l-4 ${ok ? 'border-l-emerald-500' : 'border-l-red-500'} p-4 flex gap-3 text-left">
+            <div class="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-lg ${ok ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}">
+                <i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+                <p class="font-black text-sm text-slate-900">${escaparHtml(titulo)}</p>
+                <p class="text-xs text-slate-500 mt-0.5 leading-relaxed">${escaparHtml(texto)}</p>
+                ${imagem ? `<img src="${escaparHtml(imagem)}" alt="" class="mt-2 rounded-lg border border-slate-200 max-h-24 max-w-full object-contain">` : ''}
+            </div>
+            <button type="button" onclick="fecharCardBanner()" title="Fechar" class="text-slate-400 hover:text-slate-700 self-start cursor-pointer"><i class="fa-solid fa-xmark"></i></button>
+        </div>`;
+    card.classList.remove('hidden');
+    clearTimeout(mostrarCardBanner._t);
+    if (ok) mostrarCardBanner._t = setTimeout(fecharCardBanner, 6000);
+}
+
+function fecharCardBanner() {
+    document.getElementById('cardBannerSalvo')?.classList.add('hidden');
+}
+
+// Mensagem dentro do cartão do banner (embaixo do botão Salvar)
+function avisoCartaoBanner(pos, texto, ok) {
+    const el = document.getElementById(`b_${pos}_status`);
+    if (!el) return;
+    el.className = 'text-xs font-bold rounded-lg px-3 py-2 flex items-center gap-2 border ' +
         (ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-red-50 border-red-200 text-red-600');
-    fb.innerHTML = `<i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${escaparHtml(texto)}`;
-    clearTimeout(mensagemBanner._t);
-    if (ok) mensagemBanner._t = setTimeout(() => fb.classList.add('hidden'), 4000);
+    el.innerHTML = `<i class="fa-solid ${ok ? 'fa-circle-check' : 'fa-circle-exclamation'}"></i> ${escaparHtml(texto)}`;
+}
+
+// Mensagens que não são de um banner só (ID do AdSense, erro ao carregar)
+function mensagemBanner(texto, ok) {
+    mostrarCardBanner({ titulo: ok ? 'Salvo!' : 'Não foi possível salvar', texto, ok });
+}
+
+// ── Imagem: escolher no computador, ajustar ao tamanho exato, prévia ──
+function carregarImagemDeArquivo(arquivo) {
+    return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(arquivo);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('imagem inválida')); };
+        img.src = url;
+    });
+}
+
+function canvasParaBlob(canvas, tipo, qualidade) {
+    return new Promise(resolve => canvas.toBlob(resolve, tipo, qualidade));
+}
+
+// Desenha a imagem exatamente na proporção do espaço (w × h).
+//   cobrir:   preenche tudo e corta o que sobra (centralizado);
+//   encaixar: mostra a imagem inteira e pinta a sobra com a cor de fundo.
+// Gera em 2× (ex.: 1456 × 180) quando a original tem resolução para isso, para
+// ficar nítida em telas de alta densidade — no site ela aparece com w × h px.
+// Devolve também quanto da imagem original foi cortado (0 a 1).
+function desenharBannerAjustado(img, w, h, modo, fundo) {
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const precisa2x = modo === 'cobrir' ? Math.max(2 * w / iw, 2 * h / ih) : Math.min(2 * w / iw, 2 * h / ih);
+    const k = precisa2x <= 1 ? 2 : 1;
+    const W = w * k, H = h * k;
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = fundo || '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+    const s = modo === 'cobrir' ? Math.max(W / iw, H / ih) : Math.min(W / iw, H / ih);
+    const dw = iw * s, dh = ih * s;
+    ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    const cortado = modo === 'cobrir' ? Math.max(0, 1 - (W * H) / (dw * dh)) : 0;
+    return { canvas, escala: k, cortado };
+}
+
+async function escolherArquivoBanner(pos, input) {
+    const arquivo = input.files && input.files[0];
+    input.value = '';               // permite escolher o mesmo arquivo de novo
+    if (!arquivo) return;
+    if (!/^image\/(png|jpeg|webp|gif)$/.test(arquivo.type))
+        return avisoCartaoBanner(pos, 'Formato não aceito: use JPG, PNG, WebP ou GIF.', false);
+    if (arquivo.size > 20 * 1024 * 1024)
+        return avisoCartaoBanner(pos, 'Arquivo muito grande (máx. 20 MB).', false);
+    try {
+        arquivoBanner[pos] = { img: await carregarImagemDeArquivo(arquivo), nome: arquivo.name, tipo: arquivo.type };
+    } catch (e) {
+        return avisoCartaoBanner(pos, 'Não foi possível abrir essa imagem.', false);
+    }
+    document.getElementById(`b_${pos}_ativo`).checked = true;   // escolheu imagem = quer o anúncio no ar
+    await reajustarArquivoBanner(pos);
+}
+
+// Gera (de novo) a imagem ajustada com o modo e a cor escolhidos no cartão
+async function reajustarArquivoBanner(pos) {
+    const modo = document.getElementById(`b_${pos}_ajuste`).value;
+    document.getElementById(`b_${pos}_fundo`).classList.toggle('hidden', modo !== 'encaixar');
+    const fonte = arquivoBanner[pos];
+    if (!fonte) return;
+    const [w, h] = TAMANHO_BANNER[pos];
+    const { canvas, escala, cortado } = desenharBannerAjustado(fonte.img, w, h, modo, document.getElementById(`b_${pos}_fundo`).value);
+
+    // PNG/GIF podem ter transparência e texto fino: saem em PNG; fotos saem em JPG.
+    let tipo = /png|gif/.test(fonte.tipo) ? 'image/png' : 'image/jpeg';
+    let blob = await canvasParaBlob(canvas, tipo, 0.9);
+    if (blob && blob.size > 1.8 * 1024 * 1024) { tipo = 'image/jpeg'; blob = await canvasParaBlob(canvas, tipo, 0.88); }
+    if (!blob) return avisoCartaoBanner(pos, 'Não foi possível ajustar a imagem neste navegador.', false);
+
+    if (imagemGerada[pos]?.previa) URL.revokeObjectURL(imagemGerada[pos].previa);
+    imagemGerada[pos] = { blob, tipo, ext: tipo === 'image/png' ? 'png' : 'jpg', previa: URL.createObjectURL(blob) };
+
+    const iw = fonte.img.naturalWidth, ih = fonte.img.naturalHeight;
+    const linhas = [`Original: ${iw} × ${ih} px → ajustada para ${w} × ${h} px` + (escala > 1 ? ` (salva em ${w * escala} × ${h * escala} px para telas de alta resolução)` : '') + '.'];
+    if (cortado > 0.01) linhas.push(`Foram cortados ${Math.round(cortado * 100)}% das bordas para preencher o espaço. Se cortou algo importante, use "Encaixar sem cortar".`);
+    if (escala === 1 && (iw < w || ih < h)) linhas.push('A imagem original é menor que o espaço e foi ampliada: pode ficar um pouco borrada.');
+    if (/gif/.test(fonte.tipo)) linhas.push('GIF animado vira imagem parada.');
+    renderizarPreviaBanner(pos, imagemGerada[pos].previa, linhas, 'Prévia — será enviada ao clicar em Salvar');
+    document.getElementById(`b_${pos}_img`).placeholder = 'preenchida ao salvar (imagem enviada)';
+    document.getElementById(`b_${pos}_status`).classList.add('hidden');
+}
+
+function renderizarPreviaBanner(pos, src, linhas, titulo) {
+    const box = document.getElementById(`b_${pos}_previa`);
+    const [w, h] = TAMANHO_BANNER[pos];
+    const vertical = h > w;
+    box.innerHTML = `
+        <p class="text-[10px] font-bold text-slate-500 mb-1">${escaparHtml(titulo)}</p>
+        <div class="rounded-lg border border-slate-200 p-2 flex justify-center" style="background:repeating-conic-gradient(#f1f5f9 0% 25%,#ffffff 0% 50%) 50%/16px 16px">
+            <img src="${escaparHtml(src)}" alt="Prévia do banner" style="${vertical ? 'height:240px;width:auto' : 'width:100%;max-width:' + w + 'px;height:auto'};aspect-ratio:${w}/${h};object-fit:contain;display:block">
+        </div>
+        ${linhas.map(l => `<p class="text-[10px] text-slate-500 mt-1">${escaparHtml(l)}</p>`).join('')}`;
+    box.classList.remove('hidden');
+}
+
+// Imagem por URL: só mostra a prévia e avisa se a proporção não bate
+function mostrarPreviaUrlBanner(pos) {
+    // digitou uma URL: ela passa a valer no lugar da imagem escolhida no computador
+    if (imagemGerada[pos]) {
+        URL.revokeObjectURL(imagemGerada[pos].previa);
+        delete imagemGerada[pos]; delete arquivoBanner[pos];
+        document.getElementById(`b_${pos}_img`).placeholder = 'https://...';
+    }
+    clearTimeout(timerPreviaUrl[pos]);
+    timerPreviaUrl[pos] = setTimeout(() => previaDaUrl(pos), 400);
+}
+const timerPreviaUrl = {};
+
+function previaDaUrl(pos) {
+    const url = document.getElementById(`b_${pos}_img`).value.trim();
+    const box = document.getElementById(`b_${pos}_previa`);
+    if (!RE_URL.test(url)) { box.classList.add('hidden'); return; }
+    const [w, h] = TAMANHO_BANNER[pos];
+    const img = new Image();
+    img.onload = () => {
+        if (document.getElementById(`b_${pos}_img`).value.trim() !== url) return;
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        const linhas = [`Imagem: ${iw} × ${ih} px · espaço: ${w} × ${h} px.`];
+        if (Math.abs(iw / ih - w / h) / (w / h) > 0.03)
+            linhas.push('A proporção é diferente do espaço: no site ela aparece inteira, com sobra nas bordas. Para ajustar ao tamanho exato, baixe a imagem e use "Enviar imagem".');
+        renderizarPreviaBanner(pos, url, linhas, 'Prévia da imagem da URL');
+    };
+    img.onerror = () => {
+        if (document.getElementById(`b_${pos}_img`).value.trim() !== url) return;
+        box.innerHTML = '<p class="text-[10px] font-bold text-red-600">Não foi possível abrir a imagem desta URL.</p>';
+        box.classList.remove('hidden');
+    };
+    img.src = url;
+}
+
+// Envia a imagem ajustada para o Storage (bucket público "banners") e devolve a URL pública
+async function enviarImagemBanner(pos) {
+    const g = imagemGerada[pos];
+    const carimbo = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const caminho = `${pos}/${carimbo}-${Math.random().toString(36).slice(2, 8)}.${g.ext}`;
+    const { error } = await sb.storage.from(BUCKET_BANNERS).upload(caminho, g.blob, {
+        contentType: g.tipo, cacheControl: '31536000', upsert: false
+    });
+    if (error) throw new Error('envio da imagem falhou: ' + error.message);
+    return sb.storage.from(BUCKET_BANNERS).getPublicUrl(caminho).data.publicUrl;
+}
+
+// Caminho dentro do bucket, se a URL for de uma imagem enviada pelo painel
+function caminhoNoBucket(url) {
+    const marca = `/storage/v1/object/public/${BUCKET_BANNERS}/`;
+    const i = (url || '').indexOf(marca);
+    return i >= 0 ? decodeURIComponent(url.slice(i + marca.length).split('?')[0]) : null;
 }
 
 // Painel: preenche os campos com o que está no banco
@@ -39,6 +228,10 @@ async function carregarBannersAdmin() {
         const campoCliente = document.getElementById('adsenseCliente');
         if (campoCliente) campoCliente.value = cliente || '';
         for (const pos of POSICOES_BANNER) {
+            urlSalva[pos] = linhas[pos]?.imagem_url || null;
+            if (imagemGerada[pos]) URL.revokeObjectURL(imagemGerada[pos].previa);
+            delete imagemGerada[pos]; delete arquivoBanner[pos];
+            document.getElementById(`b_${pos}_status`)?.classList.add('hidden');
             let r = linhas[pos] || {};
             // banner salvo pela versão antiga (só neste navegador): traz para o formulário
             if (!r.imagem_url) {
@@ -52,6 +245,8 @@ async function carregarBannersAdmin() {
             document.getElementById(`b_${pos}_alt`).value = r.alt || '';
             document.getElementById(`b_${pos}_ativo`).checked = !!r.ativo;
             document.getElementById(`b_${pos}_adslot`).value = r.adsense_slot || '';
+            document.getElementById(`b_${pos}_img`).placeholder = 'https://...';
+            previaDaUrl(pos);
         }
     } catch (e) {
         mensagemBanner('Não foi possível carregar os banners do banco.', false);
@@ -59,19 +254,33 @@ async function carregarBannersAdmin() {
 }
 
 async function salvarBanner(pos) {
-    const img = document.getElementById(`b_${pos}_img`).value.trim();
+    const campoImg = document.getElementById(`b_${pos}_img`);
+    let img = campoImg.value.trim();
     const link = document.getElementById(`b_${pos}_link`).value.trim();
     const alt = document.getElementById(`b_${pos}_alt`).value.trim();
     const ativo = document.getElementById(`b_${pos}_ativo`).checked;
     const slot = document.getElementById(`b_${pos}_adslot`).value.replace(/\s/g, '');
     const nome = 'Banner ' + NOMES_BANNER[pos];
+    const pendente = !!imagemGerada[pos];
+    const erro = texto => {
+        avisoCartaoBanner(pos, texto, false);
+        mostrarCardBanner({ titulo: `${nome} não foi salvo`, texto, ok: false });
+    };
 
-    if (img && !RE_URL.test(img)) return mensagemBanner(`${nome}: a URL da imagem precisa começar com https://`, false);
-    if (link && !RE_URL.test(link)) return mensagemBanner(`${nome}: o link de destino precisa começar com https://`, false);
-    if (ativo && !img) return mensagemBanner(`${nome}: para ativar o anúncio direto, informe a URL da imagem.`, false);
-    if (slot && !RE_ADSENSE_SLOT.test(slot)) return mensagemBanner(`${nome}: o ID do bloco do AdSense tem só números (ex.: 1234567890).`, false);
+    if (!pendente && img && !RE_URL.test(img)) return erro('A URL da imagem precisa começar com https://');
+    if (link && !RE_URL.test(link)) return erro('O link de destino precisa começar com https://');
+    if (ativo && !img && !pendente) return erro('Para ativar o anúncio direto, envie uma imagem ou informe a URL dela.');
+    if (slot && !RE_ADSENSE_SLOT.test(slot)) return erro('O ID do bloco do AdSense tem só números (ex.: 1234567890).');
 
+    const botao = document.getElementById(`b_${pos}_salvar`);
+    const textoBotao = botao ? botao.innerHTML : '';
+    if (botao) { botao.disabled = true; botao.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> ${pendente ? 'Enviando imagem…' : 'Salvando…'}`; }
+    let enviada = null;
     try {
+        if (pendente) {
+            enviada = await enviarImagemBanner(pos);
+            img = enviada;
+        }
         const { data, error } = await sb.from('banners').upsert({
             posicao: pos, imagem_url: img || null, link: link || null, alt: alt || null,
             ativo, adsense_slot: slot || null
@@ -79,10 +288,32 @@ async function salvarBanner(pos) {
         if (error) throw new Error(error.message);
         if (!data || !data.length) throw new Error('sem permissão de administrador');
         try { localStorage.removeItem(`banner_${pos}`); } catch (e) {}
-        mensagemBanner(`${nome} salvo — já aparece para todos os visitantes.`, true);
+
+        // a imagem anterior, se foi enviada pelo painel e não é mais usada, sai do Storage
+        const antiga = caminhoNoBucket(urlSalva[pos]);
+        if (antiga && urlSalva[pos] !== img) sb.storage.from(BUCKET_BANNERS).remove([antiga]).catch(() => {});
+        urlSalva[pos] = img || null;
+        if (pendente) {
+            URL.revokeObjectURL(imagemGerada[pos].previa);
+            delete imagemGerada[pos]; delete arquivoBanner[pos];
+            campoImg.value = img;
+            campoImg.placeholder = 'https://...';
+            previaDaUrl(pos);
+        }
+
+        const { cliente } = await lerBannersDoBanco().catch(() => ({ cliente: null }));
+        const noAr = ativo && img ? 'O anúncio direto já aparece para todos os visitantes do site.'
+            : (cliente && slot) ? 'Anúncio direto desligado: neste espaço aparece o Google AdSense.'
+            : 'Anúncio direto desligado: neste espaço aparece o anúncio de demonstração.';
+        avisoCartaoBanner(pos, `Salvo às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. ${noAr}`, true);
+        mostrarCardBanner({ titulo: `${nome} salvo!`, texto: noAr, ok: true, imagem: ativo && img ? img : null });
         renderizarBanners();
     } catch (e) {
-        mensagemBanner(`${nome} não foi salvo: ${e.message}`, false);
+        // imagem subiu mas o banner não foi gravado: não deixa arquivo solto no Storage
+        if (enviada) sb.storage.from(BUCKET_BANNERS).remove([caminhoNoBucket(enviada)]).catch(() => {});
+        erro(e.message);
+    } finally {
+        if (botao) { botao.disabled = false; botao.innerHTML = textoBotao; }
     }
 }
 
@@ -232,11 +463,14 @@ async function renderizarBanners() {
             cont.style.display = 'block';
 
             if (bannerDiretoValido(r)) {
-                // 1. anúncio direto
-                inner.className = 'banner-img rounded-xl overflow-hidden';
-                const img = `<img src="${escaparHtml(r.imagem_url)}" alt="${escaparHtml(r.alt || 'Anúncio')}" style="width:100%;height:100%;object-fit:cover">`;
+                // 1. anúncio direto: no tamanho exato do espaço (728×90 ou 160×600),
+                //    centralizado, sem cortar; em tela menor diminui na mesma proporção.
+                const [w, h] = TAMANHO_BANNER[pos];
+                inner.className = 'banner-img';
+                inner.style.height = 'auto';
+                const img = `<img src="${escaparHtml(r.imagem_url)}" alt="${escaparHtml(r.alt || 'Anúncio')}" style="display:block;margin:0 auto;width:100%;max-width:${w}px;height:auto;max-height:${h}px;aspect-ratio:${w}/${h};object-fit:contain;border-radius:.75rem">`;
                 inner.innerHTML = RE_URL.test(r.link || '')
-                    ? `<a href="${escaparHtml(r.link)}" target="_blank" rel="noopener sponsored" style="display:block;width:100%;height:100%">${img}</a>`
+                    ? `<a href="${escaparHtml(r.link)}" target="_blank" rel="noopener sponsored" style="display:block">${img}</a>`
                     : img;
             } else if (banco.cliente && RE_ADSENSE_SLOT.test(r?.adsense_slot || '')) {
                 // 2. Google AdSense

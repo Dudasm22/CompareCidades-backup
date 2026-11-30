@@ -70,7 +70,7 @@ function abrirAba(aba) {
         if (tab) { tab.className = a===aba ? 'admin-tab active flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer' : 'admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50'; }
     });
     if (aba==='stats') carregarStatsAdmin();
-    if (aba==='ia')    { carregarHistoricoIA(); carregarColetaAdmin(); }
+    if (aba==='ia')    { carregarHistoricoIA(); carregarColetaAdmin(); prepararExportacao(); }
     if (aba==='revisao') carregarRevisao();
     if (aba==='piloto')  carregarPiloto();
     if (aba==='banners') carregarBannersAdmin();

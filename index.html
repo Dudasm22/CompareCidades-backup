@@ -43,7 +43,7 @@
 
 <!-- ===================== ADMIN OVERLAY ===================== -->
 <div id="adminOverlay" class="fixed inset-0 z-[100] bg-slate-100 overflow-y-auto">
-    <div class="text-white px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-lg" style="background:linear-gradient(90deg,#ffffff 0%,#ffffff 38%,#1B3068 62%,#1B3068 100%)">
+    <div class="text-white px-6 py-3 flex items-center justify-between sticky top-0 z-10 shadow-lg cabecalho-degrade-admin">
         <div class="flex items-center" style="min-width:200px">
             <img src="assets/logo.png" alt="CompareCidades" style="height:56px;width:auto;display:block">
         </div>
@@ -108,8 +108,24 @@
                     </h3>
                     <div class="space-y-3 text-xs">
                         <div>
-                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
-                            <input id="b_topo_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <label class="block text-slate-500 font-bold mb-1">Imagem <span class="font-normal text-slate-400">— tamanho exato: <b class="text-slate-600">728 × 90 px</b></span></label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-2 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> Enviar imagem
+                                    <input id="b_topo_arquivo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="escolherArquivoBanner('topo', this)">
+                                </label>
+                                <select id="b_topo_ajuste" onchange="reajustarArquivoBanner('topo')" title="Como ajustar uma imagem com proporção diferente" class="border border-slate-300 rounded-lg px-2 py-2">
+                                    <option value="cobrir">Preencher (corta as sobras)</option>
+                                    <option value="encaixar">Encaixar sem cortar</option>
+                                </select>
+                                <input id="b_topo_fundo" type="color" value="#ffffff" onchange="reajustarArquivoBanner('topo')" title="Cor das sobras ao encaixar sem cortar" class="hidden w-9 h-9 rounded border border-slate-300 cursor-pointer">
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">JPG, PNG, WebP ou GIF. A plataforma redimensiona a imagem para 728 × 90 px automaticamente.</p>
+                            <div id="b_topo_previa" class="hidden mt-2"></div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">ou URL da Imagem</label>
+                            <input id="b_topo_img" type="url" placeholder="https://..." oninput="mostrarPreviaUrlBanner('topo')" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <div>
                             <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
@@ -128,9 +144,10 @@
                             <input id="b_topo_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                             <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
                         </div>
-                        <button onclick="salvarBanner('topo')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                        <button id="b_topo_salvar" onclick="salvarBanner('topo')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Topo
                         </button>
+                        <div id="b_topo_status" class="hidden" role="status"></div>
                     </div>
                 </div>
                 <!-- Banner Esquerdo -->
@@ -141,8 +158,24 @@
                     </h3>
                     <div class="space-y-3 text-xs">
                         <div>
-                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
-                            <input id="b_esq_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <label class="block text-slate-500 font-bold mb-1">Imagem <span class="font-normal text-slate-400">— tamanho exato: <b class="text-slate-600">160 × 600 px</b></span></label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-2 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> Enviar imagem
+                                    <input id="b_esq_arquivo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="escolherArquivoBanner('esq', this)">
+                                </label>
+                                <select id="b_esq_ajuste" onchange="reajustarArquivoBanner('esq')" title="Como ajustar uma imagem com proporção diferente" class="border border-slate-300 rounded-lg px-2 py-2">
+                                    <option value="cobrir">Preencher (corta as sobras)</option>
+                                    <option value="encaixar">Encaixar sem cortar</option>
+                                </select>
+                                <input id="b_esq_fundo" type="color" value="#ffffff" onchange="reajustarArquivoBanner('esq')" title="Cor das sobras ao encaixar sem cortar" class="hidden w-9 h-9 rounded border border-slate-300 cursor-pointer">
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">JPG, PNG, WebP ou GIF. A plataforma redimensiona a imagem para 160 × 600 px automaticamente.</p>
+                            <div id="b_esq_previa" class="hidden mt-2"></div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">ou URL da Imagem</label>
+                            <input id="b_esq_img" type="url" placeholder="https://..." oninput="mostrarPreviaUrlBanner('esq')" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <div>
                             <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
@@ -161,9 +194,10 @@
                             <input id="b_esq_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                             <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
                         </div>
-                        <button onclick="salvarBanner('esq')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                        <button id="b_esq_salvar" onclick="salvarBanner('esq')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Esquerdo
                         </button>
+                        <div id="b_esq_status" class="hidden" role="status"></div>
                     </div>
                 </div>
                 <!-- Banner Direito -->
@@ -174,8 +208,24 @@
                     </h3>
                     <div class="space-y-3 text-xs">
                         <div>
-                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
-                            <input id="b_dir_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <label class="block text-slate-500 font-bold mb-1">Imagem <span class="font-normal text-slate-400">— tamanho exato: <b class="text-slate-600">160 × 600 px</b></span></label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-2 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> Enviar imagem
+                                    <input id="b_dir_arquivo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="escolherArquivoBanner('dir', this)">
+                                </label>
+                                <select id="b_dir_ajuste" onchange="reajustarArquivoBanner('dir')" title="Como ajustar uma imagem com proporção diferente" class="border border-slate-300 rounded-lg px-2 py-2">
+                                    <option value="cobrir">Preencher (corta as sobras)</option>
+                                    <option value="encaixar">Encaixar sem cortar</option>
+                                </select>
+                                <input id="b_dir_fundo" type="color" value="#ffffff" onchange="reajustarArquivoBanner('dir')" title="Cor das sobras ao encaixar sem cortar" class="hidden w-9 h-9 rounded border border-slate-300 cursor-pointer">
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">JPG, PNG, WebP ou GIF. A plataforma redimensiona a imagem para 160 × 600 px automaticamente.</p>
+                            <div id="b_dir_previa" class="hidden mt-2"></div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">ou URL da Imagem</label>
+                            <input id="b_dir_img" type="url" placeholder="https://..." oninput="mostrarPreviaUrlBanner('dir')" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <div>
                             <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
@@ -194,9 +244,10 @@
                             <input id="b_dir_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                             <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
                         </div>
-                        <button onclick="salvarBanner('dir')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                        <button id="b_dir_salvar" onclick="salvarBanner('dir')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Direito
                         </button>
+                        <div id="b_dir_status" class="hidden" role="status"></div>
                     </div>
                 </div>
                 <!-- Banner Rodapé -->
@@ -207,8 +258,24 @@
                     </h3>
                     <div class="space-y-3 text-xs">
                         <div>
-                            <label class="block text-slate-500 font-bold mb-1">URL da Imagem</label>
-                            <input id="b_rod_img" type="url" placeholder="https://..." class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
+                            <label class="block text-slate-500 font-bold mb-1">Imagem <span class="font-normal text-slate-400">— tamanho exato: <b class="text-slate-600">728 × 90 px</b></span></label>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label class="bg-slate-800 hover:bg-slate-900 text-white font-bold px-3 py-2 rounded-lg cursor-pointer transition">
+                                    <i class="fa-solid fa-upload mr-1"></i> Enviar imagem
+                                    <input id="b_rod_arquivo" type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" onchange="escolherArquivoBanner('rod', this)">
+                                </label>
+                                <select id="b_rod_ajuste" onchange="reajustarArquivoBanner('rod')" title="Como ajustar uma imagem com proporção diferente" class="border border-slate-300 rounded-lg px-2 py-2">
+                                    <option value="cobrir">Preencher (corta as sobras)</option>
+                                    <option value="encaixar">Encaixar sem cortar</option>
+                                </select>
+                                <input id="b_rod_fundo" type="color" value="#ffffff" onchange="reajustarArquivoBanner('rod')" title="Cor das sobras ao encaixar sem cortar" class="hidden w-9 h-9 rounded border border-slate-300 cursor-pointer">
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">JPG, PNG, WebP ou GIF. A plataforma redimensiona a imagem para 728 × 90 px automaticamente.</p>
+                            <div id="b_rod_previa" class="hidden mt-2"></div>
+                        </div>
+                        <div>
+                            <label class="block text-slate-500 font-bold mb-1">ou URL da Imagem</label>
+                            <input id="b_rod_img" type="url" placeholder="https://..." oninput="mostrarPreviaUrlBanner('rod')" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                         </div>
                         <div>
                             <label class="block text-slate-500 font-bold mb-1">Link de Destino</label>
@@ -227,13 +294,14 @@
                             <input id="b_rod_adslot" type="text" inputmode="numeric" placeholder="ex.: 1234567890" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400">
                             <p class="text-[10px] text-slate-400 mt-1">Aparece quando o anúncio direto estiver desligado. Em branco = sem AdSense neste espaço.</p>
                         </div>
-                        <button onclick="salvarBanner('rod')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
+                        <button id="b_rod_salvar" onclick="salvarBanner('rod')" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 rounded-lg transition cursor-pointer text-xs">
                             <i class="fa-solid fa-floppy-disk mr-1"></i> Salvar Banner Rodapé
                         </button>
+                        <div id="b_rod_status" class="hidden" role="status"></div>
                     </div>
                 </div>
             </div>
-            <div id="bannerFeedback" class="hidden" role="status"></div>
+            <div id="cardBannerSalvo" class="hidden fixed top-24 right-4 z-[120] w-80 max-w-[calc(100vw-2rem)]" role="alert" aria-live="assertive"></div>
         </div>
 
         <!-- ABA IA -->
@@ -315,9 +383,29 @@
                     <h4 class="font-black text-slate-900 text-sm flex items-center gap-2">
                         <i class="fa-solid fa-file-excel text-emerald-600"></i> Exportar Dados para Excel
                     </h4>
-                    <p class="text-xs text-slate-500 mt-1">Gera um <code>.xlsx</code> com todos os indicadores de cada cidade, organizado por coluna de data de atualização.</p>
+                    <p class="text-xs text-slate-500 mt-1">Gera um <code>.xlsx</code> com o histórico dos indicadores das cidades escolhidas, uma coluna por data de atualização.</p>
                 </div>
                 <div class="px-5 py-4">
+                    <!-- Cidades -->
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i class="fa-solid fa-city text-indigo-400"></i> Cidades <span class="font-normal text-slate-400">(até 30)</span></p>
+                            <div class="flex gap-2">
+                                <button type="button" onclick="usarCidadesDaTelaExp()" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-white cursor-pointer"><i class="fa-solid fa-display mr-1"></i> Usar as cidades da tela</button>
+                                <button type="button" onclick="limparCidadesExp()" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-500 hover:bg-white cursor-pointer">Limpar</button>
+                            </div>
+                        </div>
+                        <div class="flex gap-2 text-xs">
+                            <select id="expUf" onchange="aoMudarUfExp()" title="Estado (opcional)" class="border border-slate-300 rounded-lg px-2 py-2 bg-white font-bold">
+                                <option value="">UF</option>
+                            </select>
+                            <div class="relative flex-1">
+                                <input id="expCidadeBusca" type="text" autocomplete="off" spellcheck="false" placeholder="Digite o nome da cidade e escolha na lista…" oninput="aoDigitarCidadeExp()" onkeydown="aoTeclaCidadeExp(event)" onblur="setTimeout(fecharSugestoesExp, 150)" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                                <ul id="expSugestoes" class="hidden absolute left-0 top-full mt-1 w-full max-h-60 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-20"></ul>
+                            </div>
+                        </div>
+                        <div id="expCidadesEscolhidas" class="flex flex-wrap gap-1.5 mt-3"></div>
+                    </div>
                     <!-- Filtro de período -->
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
                         <p class="text-xs font-bold text-slate-600 mb-3 flex items-center gap-1.5"><i class="fa-solid fa-filter text-indigo-400"></i> Filtrar por período de atualização</p>
@@ -355,11 +443,11 @@
                             </tbody>
                         </table>
                     </div>
-                    <div class="flex items-center gap-3">
-                        <button onclick="exportarDadosIA()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black py-3 px-6 rounded-xl transition cursor-pointer flex items-center gap-3 text-sm shadow-md">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button id="btnExportarHistorico" onclick="exportarHistoricoExcel()" class="bg-emerald-600 hover:bg-emerald-700 active:scale-95 disabled:opacity-60 text-white font-black py-3 px-6 rounded-xl transition cursor-pointer flex items-center gap-3 text-sm shadow-md">
                             <i class="fa-solid fa-download"></i> Gerar e Baixar Excel (.xlsx)
                         </button>
-                        <div id="exportFeedback" class="hidden text-xs text-emerald-600 font-bold flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> Arquivo gerado!</div>
+                        <div id="exportFeedback" class="hidden text-xs text-emerald-600 font-bold flex items-center gap-1"><i class="fa-solid fa-circle-check"></i> <span id="exportFeedbackMsg">Arquivo gerado!</span></div>
                         <div id="exportErro" class="hidden text-xs text-red-500 font-bold flex items-center gap-1"><i class="fa-solid fa-triangle-exclamation"></i> <span id="exportErroMsg"></span></div>
                     </div>
                 </div>
@@ -456,8 +544,8 @@
 
 <!-- ===================== SITE PRINCIPAL ===================== -->
 
-<header class="shadow-lg sticky top-0 z-50" style="background:linear-gradient(90deg,#ffffff 0%,#ffffff 26%,#1B3068 44%,#1B3068 100%)">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row items-center justify-between gap-3">
+<header class="shadow-lg sticky top-0 z-50 cabecalho-degrade">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-3">
         <!-- Logo -->
         <div class="flex items-center" style="min-width:200px">
             <img src="assets/logo.png" alt="CompareCidades" style="height:56px;width:auto;display:block">
@@ -469,8 +557,10 @@
                 <button type="button" onclick="alternarEscopo(1)" id="btn1Cidade" class="px-4 py-1.5 font-bold rounded-md shadow-sm cursor-pointer text-white" style="background:var(--teal)">1 Cidade</button>
                 <button type="button" onclick="alternarEscopo(2)" id="btn2Cidades" class="px-4 py-1.5 font-bold rounded-md text-white/60 hover:text-white cursor-pointer">2 Cidades</button>
             </div>
+            <!-- Cidade A e Cidade B uma embaixo da outra, com rótulo, UF e campo alinhados -->
+            <div class="flex flex-col gap-1.5">
             <div class="flex items-center gap-1.5">
-                <span class="text-white/60">Cidade A:</span>
+                <span class="text-white/60 rotulo-cidade">Cidade A:</span>
                 <select id="selUfA" disabled onchange="aoMudarUF('A')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
                     <option value="">UF</option>
                 </select>
@@ -480,7 +570,7 @@
                 </div>
             </div>
             <div id="boxCidadeB" class="flex items-center gap-1.5 hidden">
-                <span class="text-white/60">Cidade B:</span>
+                <span class="text-white/60 rotulo-cidade">Cidade B:</span>
                 <select id="selUfB" disabled onchange="aoMudarUF('B')" title="Estado (opcional)" class="font-bold p-1 rounded border text-white" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
                     <option value="">UF</option>
                 </select>
@@ -488,6 +578,7 @@
                     <input id="inpCidadeB" type="text" disabled autocomplete="off" spellcheck="false" placeholder="Digite a cidade…" oninput="aoDigitarCidade('B')" onfocus="aoFocarCidade('B')" onblur="aoSairCidade('B')" onkeydown="aoTeclaCidade(event,'B')" class="font-bold p-1 rounded border text-white placeholder-white/40 w-52" style="background:var(--navy-dark); border-color:rgba(255,255,255,0.2)">
                     <ul id="sugCidadeB" class="hidden absolute left-0 top-full mt-1 w-72 max-h-72 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-[60] text-xs text-left"></ul>
                 </div>
+            </div>
             </div>
         </div>
 
