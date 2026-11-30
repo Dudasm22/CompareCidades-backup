@@ -13,7 +13,7 @@ const RE_URL = /^https?:\/\/\S+$/i;
 async function lerBannersDoBanco() {
     if (!sb) return { linhas: {}, cliente: null };
     const [b, c] = await Promise.all([
-        sb.from('banners').select('posicao,imagem_url,link,alt,ativo,inicio,fim,adsense_slot'),
+        sb.from('banners').select('posicao,imagem_url,link,alt,ativo,inicio,fim,adsense_slot,exibir'),
         sb.from('configuracoes').select('valor').eq('chave', 'adsense').maybeSingle()
     ]);
     const linhas = {};
@@ -220,6 +220,8 @@ function ajustarEscalaPrevia(caixa) {
 
 // O que este espaço vai mostrar no site, com os valores que estão no cartão agora
 function conteudoPrevistoBanner(pos) {
+    if (!document.getElementById(`b_${pos}_exibir`).checked)
+        return { tipo: 'desabilitado', texto: 'espaço desabilitado — não aparece no site' };
     const url = document.getElementById(`b_${pos}_img`).value.trim();
     const ativo = document.getElementById(`b_${pos}_ativo`).checked;
     const slot = document.getElementById(`b_${pos}_adslot`).value.replace(/\s/g, '');
@@ -247,15 +249,24 @@ function previaNoSite(pos) {
 
     const espacos = Object.entries(PAGINA_PREVIA.espacos).map(([p, r]) => {
         if (p !== pos) {
+            // outros espaços: desabilitados não aparecem na miniatura
+            if (document.getElementById(`b_${p}_exibir`) && !document.getElementById(`b_${p}_exibir`).checked) return '';
             return `<div style="${caixa(p, r)};border:3px dashed #cbd5e1;border-radius:12px;background:#f1f5f9;display:flex;align-items:center;justify-content:center;color:#94a3b8;font:700 22px sans-serif">${escaparHtml(NOMES_BANNER[p])}</div>`;
         }
         let dentro;
-        if (previsto.tipo === 'direto') {
+        if (previsto.tipo === 'desabilitado') {
+            return `<div style="${caixa(p, r)};border:4px dashed #f87171;border-radius:12px;background:repeating-linear-gradient(45deg,#fef2f2,#fef2f2 14px,#fee2e2 14px,#fee2e2 28px);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#dc2626;font:800 24px sans-serif;text-align:center"><span>DESABILITADO</span><span style="font-weight:400;font-size:20px">não aparece no site</span></div>`;
+        } else if (previsto.tipo === 'direto') {
             dentro = `<img src="${escaparHtml(previsto.imagem)}" alt="" style="display:block;margin:0 auto;width:100%;max-width:${w}px;height:auto;max-height:${h}px;aspect-ratio:${w}/${h};object-fit:contain;border-radius:12px">`;
         } else if (previsto.tipo === 'adsense') {
             dentro = `<div style="width:100%;height:100%;border-radius:12px;background:#fff;border:2px solid #e2e8f0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#64748b;font:700 22px sans-serif;text-align:center"><span style="font-size:30px">Google AdSense</span><span style="font-weight:400">anúncio escolhido pelo Google</span></div>`;
         } else {
-            dentro = `<div style="width:100%;height:100%;border-radius:12px;overflow:hidden">${DEMO_BANNERS[pos] || ''}</div>`;
+            // ids próprios na cópia da prévia: com o mesmo id do site, o degradê do anúncio
+            // de demonstração no site passaria a apontar para esta cópia (escondida) e sumiria
+            const demo = (DEMO_BANNERS[pos] || '')
+                .replace(/id="(\w+)"/g, (t, id) => `id="${id}_previa"`)
+                .replace(/url\(#(\w+)\)/g, (t, id) => `url(#${id}_previa)`);
+            dentro = `<div style="width:100%;height:100%;border-radius:12px;overflow:hidden">${demo}</div>`;
         }
         return `<div style="${caixa(p, r)};outline:6px solid #00B5AF;outline-offset:6px;border-radius:12px">${dentro}</div>`;
     }).join('');
@@ -280,6 +291,45 @@ function previaNoSite(pos) {
     const area = bloco.querySelector('.previa-site');
     ajustarEscalaPrevia(area);
     if (observadorPrevia) observadorPrevia.observe(area);
+}
+
+// ── Habilitar / desabilitar o espaço (chave no título do cartão) ──
+// Vale na hora (grava só banners.exibir): desabilitado, o espaço some do site; o resto
+// das configurações do cartão fica guardado.
+function visualExibirBanner(pos) {
+    const ligado = document.getElementById(`b_${pos}_exibir`).checked;
+    const txt = document.getElementById(`b_${pos}_exibir_txt`);
+    txt.textContent = ligado ? 'Habilitado' : 'Desabilitado';
+    txt.className = 'text-[11px] ' + (ligado ? 'text-emerald-600' : 'text-red-600');
+    // campos do cartão ficam apagados (continuam editáveis)
+    document.getElementById(`b_${pos}_salvar`).parentNode.classList.toggle('opacity-50', !ligado);
+}
+
+async function alternarExibirBanner(pos) {
+    const chave = document.getElementById(`b_${pos}_exibir`);
+    const exibir = chave.checked;
+    const nome = 'Banner ' + NOMES_BANNER[pos];
+    visualExibirBanner(pos);
+    previaNoSite(pos);
+    POSICOES_BANNER.filter(p => p !== pos).forEach(previaNoSite);
+    chave.disabled = true;
+    try {
+        const { data, error } = await sb.from('banners').upsert({ posicao: pos, exibir }, { onConflict: 'posicao' }).select('posicao');
+        if (error) throw new Error(error.message);
+        if (!data || !data.length) throw new Error('sem permissão de administrador');
+        const texto = exibir ? 'O espaço voltou a aparecer no site.' : 'O espaço não aparece mais no site. As configurações ficam guardadas para quando habilitar de novo.';
+        avisoCartaoBanner(pos, texto, true);
+        mostrarCardBanner({ titulo: `${nome} ${exibir ? 'habilitado' : 'desabilitado'}`, texto, ok: true });
+        renderizarBanners();
+    } catch (e) {
+        chave.checked = !exibir;   // volta como estava
+        visualExibirBanner(pos);
+        POSICOES_BANNER.forEach(previaNoSite);
+        avisoCartaoBanner(pos, 'Não foi possível alterar: ' + e.message, false);
+        mostrarCardBanner({ titulo: `${nome} não foi alterado`, texto: e.message, ok: false });
+    } finally {
+        chave.disabled = false;
+    }
 }
 
 // Ligar/desligar o anúncio, mudar o AdSense: atualiza a prévia na hora
@@ -372,9 +422,12 @@ async function carregarBannersAdmin() {
             document.getElementById(`b_${pos}_alt`).value = r.alt || '';
             document.getElementById(`b_${pos}_ativo`).checked = !!r.ativo;
             document.getElementById(`b_${pos}_adslot`).value = r.adsense_slot || '';
+            document.getElementById(`b_${pos}_exibir`).checked = r.exibir !== false;
+            visualExibirBanner(pos);
             document.getElementById(`b_${pos}_img`).placeholder = 'https://...';
             previaDaUrl(pos);
         }
+        POSICOES_BANNER.forEach(previaNoSite);   // miniaturas já sabendo quais espaços estão desabilitados
     } catch (e) {
         mensagemBanner('Não foi possível carregar os banners do banco.', false);
     }
@@ -586,6 +639,8 @@ async function renderizarBanners() {
             const inner = document.getElementById(cfg.innerId);
             if (!cont || !inner) continue;
             const r = banco.linhas[pos];
+            // espaço desabilitado no painel: some do site
+            if (r && r.exibir === false) { cont.style.display = 'none'; inner.innerHTML = ''; continue; }
             inner.style.height = cfg.altura;
             inner.removeAttribute('title');
             cont.style.display = 'block';
