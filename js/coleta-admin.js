@@ -2,7 +2,6 @@
 // Aba "Atualizar Dados IA": provedor (busca + modelo + preços + liga/desliga), cidades
 // (temperatura), grupos (intervalo, idade mínima, limites, rodar agora) e sugestões.
 // Aba "Revisão": historico pendente (aprovar / editar e aprovar / rejeitar).
-// Aba "Piloto": roda combinações de provedor sem publicar e compara.
 // Tudo grava no banco (RLS: só admin) e vale na próxima rodada, sem mexer em código.
 // O navegador nunca chama a IA: o botão chama a Edge Function "coletar" com o login do admin.
 
@@ -485,106 +484,4 @@ async function rejeitarRevisao(id) {
     const { error } = await sb.rpc('rejeitar_revisao', { p_historico_id: id, p_obs: obs || null });
     msgColeta('msgRevisao', error ? 'Erro: ' + error.message : 'Rejeitado.', !error);
     carregarRevisao();
-}
-
-// ---------------------------------------------------------------------
-// Piloto
-// ---------------------------------------------------------------------
-let _pilotoRodando = false;
-
-async function carregarPiloto(rodada) {
-    const conf = await lerConfiguracoes(['coleta_ia']).catch(() => ({}));
-    const c = conf.coleta_ia || {};
-    document.getElementById('pilotoConfig').innerHTML =
-        `<div><b>Combinações:</b> ${(c.piloto_combinacoes || []).map(x => escaparHtml(x.rotulo || `${x.busca} + ${x.modelo}`)).join(' · ') || '—'}</div>`
-        + `<div><b>Cidades:</b> ${(c.piloto_cidades || []).map(x => escaparHtml(x.join('/'))).join(' · ') || '—'}</div>`
-        + '<div class="text-[10px] text-slate-400 mt-1">Para mudar, edite configuracoes.coleta_ia (piloto_combinacoes e piloto_cidades) no Supabase.</div>';
-    const { data, error } = await sb.rpc('piloto_resumo', { p_rodada: rodada ?? null });
-    if (error) { document.getElementById('pilotoMsg').textContent = 'Erro: ' + error.message; return; }
-    renderizarPiloto(data);
-}
-
-function renderizarPiloto(r) {
-    const sel = document.getElementById('pilotoRodada');
-    const comp = document.getElementById('pilotoComparacao');
-    const vals = document.getElementById('pilotoValores');
-    if (!r) { sel.innerHTML = '<option>nenhuma rodada</option>'; comp.innerHTML = ''; vals.innerHTML = ''; return; }
-    sel.innerHTML = (r.rodadas || []).map(x => `<option value="${x.id}" ${x.id === r.rodada.id ? 'selected' : ''}>Rodada ${x.id} — ${dataHoraBR(x.criado_em)}</option>`).join('');
-    const pend = r.tarefas?.pendentes || 0;
-    document.getElementById('btnPilotoContinuar').classList.toggle('hidden', !pend || _pilotoRodando);
-    if (!_pilotoRodando) document.getElementById('pilotoMsg').textContent = pend ? `${pend} de ${r.tarefas.total} tarefas pendentes` : `${r.tarefas.total} tarefas concluídas (${r.tarefas.erros} com erro)`;
-
-    comp.innerHTML = `<div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto"><table class="w-full text-xs">
-        <thead><tr class="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-wider text-left"><th class="px-4 py-2">Combinação</th><th class="px-4 py-2 text-right">Preenchidos</th><th class="px-4 py-2 text-right">Inválidos</th><th class="px-4 py-2 text-right">Não achou</th><th class="px-4 py-2 text-right">Custo real</th><th class="px-4 py-2 text-right">Tempo</th><th class="px-4 py-2 text-right">Buscas</th><th class="px-4 py-2 text-right">Tokens (entr./saída)</th><th class="px-4 py-2 text-right">Tarefas</th></tr></thead>
-        <tbody class="divide-y divide-slate-100">${(r.combinacoes || []).map(c => `<tr>
-            <td class="px-4 py-2 font-bold text-slate-800">${escaparHtml(c.rotulo)}</td>
-            <td class="px-4 py-2 text-right font-black text-emerald-600">${c.validos}</td>
-            <td class="px-4 py-2 text-right text-red-500">${c.invalidos}</td>
-            <td class="px-4 py-2 text-right text-slate-500">${c.ausentes}</td>
-            <td class="px-4 py-2 text-right font-bold">${usd(c.custo_usd, 4)}</td>
-            <td class="px-4 py-2 text-right">${(Number(c.tempo_ms || 0) / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} s</td>
-            <td class="px-4 py-2 text-right">${c.buscas}</td>
-            <td class="px-4 py-2 text-right">${Number(c.tokens_entrada).toLocaleString('pt-BR')} / ${Number(c.tokens_saida).toLocaleString('pt-BR')}</td>
-            <td class="px-4 py-2 text-right">${c.concluidas}/${c.tarefas}${c.erros ? ` <span class="text-red-500">(${c.erros} erro)</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
-
-    // valores lado a lado: cidade → indicador → combinação
-    const rotulos = (r.combinacoes || []).map(c => c.rotulo);
-    const porCidade = new Map();
-    for (const x of r.resultados || []) {
-        if (!porCidade.has(x.municipio)) porCidade.set(x.municipio, new Map());
-        const m = porCidade.get(x.municipio);
-        if (!m.has(x.chave)) m.set(x.chave, { nome: x.indicador, ordem: x.ordem, por: {} });
-        m.get(x.chave).por[x.rotulo] = x;
-    }
-    const celula = x => {
-        if (!x) return '<span class="text-slate-300">—</span>';
-        if (x.situacao === 'ausente') return '<span class="text-slate-400 italic">não achou</span>';
-        const url = /^https?:\/\//i.test(x.fonte_url || '') ? x.fonte_url : null;
-        const link = url ? ` <a href="${escaparHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escaparHtml((x.fonte_nome || '') + (x.data_referencia ? ' · ' + x.data_referencia : ''))}" class="text-indigo-500"><i class="fa-solid fa-arrow-up-right-from-square text-[9px]"></i></a>` : '';
-        const cls = x.situacao === 'invalido' ? 'text-red-600 line-through' : 'text-slate-900 font-bold';
-        const conf = x.confianca != null ? `<span class="text-[9px] text-slate-400"> ${Math.round(x.confianca * 100)}%</span>` : '';
-        return `<span class="${cls}" title="${escaparHtml(x.motivo || '')}">${escaparHtml(x.valor || '?')}</span>${conf}${link}${x.situacao === 'invalido' ? `<div class="text-[9px] text-red-500">${escaparHtml(x.motivo || '')}</div>` : ''}`;
-    };
-    vals.innerHTML = [...porCidade.entries()].map(([cidade, inds]) => `
-        <details class="bg-white rounded-xl shadow-sm border border-slate-200 mb-3" ${porCidade.size === 1 ? 'open' : ''}>
-            <summary class="px-5 py-3 font-black text-slate-900 text-sm cursor-pointer">${escaparHtml(cidade)}</summary>
-            <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="bg-slate-50 text-slate-500 uppercase text-[10px] text-left"><th class="px-4 py-2">Indicador</th>${rotulos.map(t => `<th class="px-4 py-2">${escaparHtml(t)}</th>`).join('')}</tr></thead>
-            <tbody class="divide-y divide-slate-100">${[...inds.values()].sort((a, b) => a.ordem - b.ordem).map(i => `<tr class="align-top"><td class="px-4 py-2 text-slate-600">${escaparHtml(i.nome)}</td>${rotulos.map(t => `<td class="px-4 py-2">${celula(i.por[t])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
-        </details>`).join('');
-}
-
-async function iniciarPiloto() {
-    if (!confirm('Criar uma rodada do piloto e rodar agora?\n\nFaz chamadas PAGAS a cada provedor configurado (5 cidades × combinações × 4 grupos), dentro do limite de gasto do mês. Nada é publicado no site.')) return;
-    const { data, error } = await sb.rpc('piloto_criar', {});
-    if (error) return alert('Não criou: ' + error.message);
-    await rodarPiloto(data);
-}
-
-async function continuarPiloto() {
-    const rodada = Number(document.getElementById('pilotoRodada').value);
-    if (rodada) await rodarPiloto(rodada);
-}
-
-// Chama a Edge Function em sequência até a rodada terminar (cada chamada roda ~100 s)
-async function rodarPiloto(rodada) {
-    _pilotoRodando = true;
-    const msg = document.getElementById('pilotoMsg');
-    document.getElementById('btnPilotoNovo').disabled = true;
-    document.getElementById('btnPilotoContinuar').classList.add('hidden');
-    try {
-        for (let volta = 1; volta <= 60; volta++) {
-            msg.textContent = `Rodando o piloto… (chamada ${volta})`;
-            const { data, error } = await sb.functions.invoke('coletar', { body: { modo: 'piloto', rodada } });
-            if (error) throw new Error(error.message);
-            await carregarPiloto(rodada);
-            if (data.fim) { msg.textContent = 'Piloto concluído.'; break; }
-            if (data.mensagem) { msg.textContent = data.mensagem; break; }
-        }
-    } catch (e) {
-        msg.textContent = 'Parou: ' + e.message + ' — use "Continuar rodada".';
-    } finally {
-        _pilotoRodando = false;
-        document.getElementById('btnPilotoNovo').disabled = false;
-        carregarPiloto(rodada);
-    }
 }

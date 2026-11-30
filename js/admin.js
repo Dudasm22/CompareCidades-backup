@@ -57,7 +57,7 @@ async function sairAdmin() {
 
 // O painel aberto e a aba ficam no endereço (#admin/banners, #admin/ia…): ao recarregar a
 // página, restaurarAdmin() reabre no mesmo lugar se a sessão de admin ainda vale.
-const ABAS_ADMIN = ['banners','ia','stats','revisao','piloto'];
+const ABAS_ADMIN = ['banners','ia','stats','revisao'];
 
 function marcarEnderecoAdmin(aba) {
     const novo = aba ? '#admin/' + aba : location.pathname + location.search;
@@ -100,6 +100,5 @@ function abrirAba(aba) {
     if (aba==='stats') carregarStatsAdmin();
     if (aba==='ia')    { carregarHistoricoIA(); carregarColetaAdmin(); prepararExportacao(); }
     if (aba==='revisao') carregarRevisao();
-    if (aba==='piloto')  carregarPiloto();
     if (aba==='banners') carregarBannersAdmin();
 }
