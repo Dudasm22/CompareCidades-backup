@@ -55,16 +55,44 @@ async function sairAdmin() {
     fecharAdmin();
 }
 
-function abrirAdmin() {
+// O painel aberto e a aba ficam no endereço (#admin/banners, #admin/ia…): ao recarregar a
+// página, restaurarAdmin() reabre no mesmo lugar se a sessão de admin ainda vale.
+const ABAS_ADMIN = ['banners','ia','stats','revisao','piloto'];
+
+function marcarEnderecoAdmin(aba) {
+    const novo = aba ? '#admin/' + aba : location.pathname + location.search;
+    try { history.replaceState(null, '', novo); } catch (e) {}
+}
+
+function abaAdminNoEndereco() {
+    const m = location.hash.match(/^#admin(?:\/(\w+))?$/);
+    if (!m) return null;
+    return ABAS_ADMIN.includes(m[1]) ? m[1] : 'banners';
+}
+
+async function restaurarAdmin() {
+    const aba = abaAdminNoEndereco();
+    if (!aba || !sb) return false;
+    try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session && await usuarioEhAdmin()) { abrirAdmin(aba); return true; }
+    } catch (e) {}
+    marcarEnderecoAdmin(null);   // sessão expirou: fica no site
+    return false;
+}
+
+function abrirAdmin(aba = 'banners') {
     document.getElementById('adminOverlay').style.display='block';
-    abrirAba('banners');
+    abrirAba(aba);
 }
 function fecharAdmin() {
     document.getElementById('adminOverlay').style.display='none';
+    marcarEnderecoAdmin(null);
     renderizarBanners();
 }
 function abrirAba(aba) {
-    ['banners','ia','stats','revisao','piloto'].forEach(a => {
+    marcarEnderecoAdmin(aba);
+    ABAS_ADMIN.forEach(a => {
         document.getElementById('aba'+a).classList.toggle('hidden', a!==aba);
         const tab = document.getElementById('tab'+(a==='ia' ? 'IA' : a.charAt(0).toUpperCase()+a.slice(1)));
         if (tab) { tab.className = a===aba ? 'admin-tab active flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 cursor-pointer' : 'admin-tab flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-2 text-slate-500 cursor-pointer hover:bg-slate-50'; }
