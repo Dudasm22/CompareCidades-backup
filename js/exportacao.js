@@ -67,9 +67,27 @@ function renderizarCidadesExp() {
 }
 
 function aoMudarUfExp() {
+    if (document.getElementById('expTodas').checked) return alternarTodasExp();
     const inp = document.getElementById('expCidadeBusca');
     inp.focus();
     atualizarSugestoesExp();
+}
+
+// "Todas as cidades": some a busca e as cidades escolhidas; a UF vira o recorte
+// (vazia = Brasil inteiro). As cidades escolhidas ficam guardadas para quando desmarcar.
+function alternarTodasExp() {
+    const todas = document.getElementById('expTodas').checked;
+    const uf = document.getElementById('expUf').value;
+    ['expBuscaBox', 'expCidadesEscolhidas', 'expBotoesEscolha', 'expLimiteTxt']
+        .forEach(id => document.getElementById(id).classList.toggle('hidden', todas));
+    const info = document.getElementById('expTodasInfo');
+    info.classList.toggle('hidden', !todas);
+    document.getElementById('expUf').title = todas ? 'Todas as cidades desta UF (vazio = Brasil inteiro)' : 'Estado (opcional)';
+    if (todas) {
+        info.innerHTML = uf
+            ? `Todas as cidades de <b>${escaparHtml(uf)}</b> que têm dados no período.`
+            : 'Todas as cidades do <b>Brasil</b> que têm dados no período. <span class="text-amber-600">Pode levar alguns minutos e gerar um arquivo grande — escolha uma UF ao lado para um arquivo menor.</span>';
+    }
 }
 
 function aoDigitarCidadeExp() {
@@ -153,16 +171,45 @@ function mostrarOkExp(texto) {
 }
 
 // ── Leitura do banco ──
-// PostgREST devolve no máximo 1000 linhas por vez: lê em páginas.
-async function lerTudoPaginado(montarConsulta) {
-    const PASSO = 1000;
-    const todas = [];
-    for (let de = 0; ; de += PASSO) {
-        const { data, error } = await montarConsulta().range(de, de + PASSO - 1);
-        if (error) throw new Error(error.message);
-        todas.push(...(data || []));
-        if (!data || data.length < PASSO) return todas;
+// PostgREST devolve no máximo 1000 linhas por vez: lê em páginas. A 1ª página traz o
+// total; as outras vão 6 de cada vez em paralelo (Brasil inteiro = centenas de páginas).
+// montarConsulta(opcoes) monta a consulta passando opcoes ao select (para pedir a contagem).
+async function lerTudoPaginado(montarConsulta, aoProgresso) {
+    const PASSO = 1000, PARALELO = 6;
+    const pagina = async (de, opcoes) => {
+        const r = await montarConsulta(opcoes).range(de, de + PASSO - 1);
+        if (r.error) throw new Error(r.error.message);
+        return r;
+    };
+    const primeira = await pagina(0, { count: 'exact' });
+    const todas = [...(primeira.data || [])];
+    const total = typeof primeira.count === 'number' ? primeira.count : null;
+    aoProgresso?.(todas.length, total);
+    if (total === null) {                       // sem contagem: uma página por vez até acabar
+        let ultima = primeira.data || [];
+        for (let de = PASSO; ultima.length === PASSO; de += PASSO) {
+            ultima = (await pagina(de)).data || [];
+            todas.push(...ultima);
+            aoProgresso?.(todas.length, null);
+        }
+        return todas;
     }
+    const inicios = [];
+    for (let de = PASSO; de < total; de += PASSO) inicios.push(de);
+    for (let i = 0; i < inicios.length; i += PARALELO) {
+        const lote = await Promise.all(inicios.slice(i, i + PARALELO).map(de => pagina(de)));
+        lote.forEach(r => todas.push(...(r.data || [])));
+        aoProgresso?.(todas.length, total);
+    }
+    return todas;
+}
+
+// Recorte das cidades: { ids: [...] } (escolhidas), { estadoId } (todas de uma UF) ou {} (Brasil).
+// O código IBGE da cidade começa com o código da UF (35xxxxx = SP), então UF = faixa de ids.
+function filtrarCidadesExp(q, recorte) {
+    if (recorte.ids) return q.in('municipio_id', recorte.ids);
+    if (recorte.estadoId) return q.gte('municipio_id', recorte.estadoId * 100000).lt('municipio_id', (recorte.estadoId + 1) * 100000);
+    return q;
 }
 
 // Data local (aaaa-mm-dd) de um timestamp
@@ -197,24 +244,30 @@ function dataLocalExp(d) {
 }
 
 // Junta histórico + valor atual numa lista de pontos { cidade, ind, dia, ... } sem repetir dia
-async function montarPontosExp(cidades, de, ate) {
-    const ids = cidades.map(c => c.id);
+async function montarPontosExp(recorte, de, ate, aoProgresso) {
     const inicio = de ? new Date(`${de}T00:00:00`).toISOString() : null;
     const fim    = ate ? new Date(new Date(`${ate}T00:00:00`).getTime() + 86400000).toISOString() : null;
 
+    // progresso somado das duas leituras
+    const prog = { h: [0, null], v: [0, null] };
+    const avisar = (k) => (lidas, total) => {
+        prog[k] = [lidas, total];
+        const t = prog.h[1] !== null && prog.v[1] !== null ? prog.h[1] + prog.v[1] : null;
+        aoProgresso?.(prog.h[0] + prog.v[0], t);
+    };
     const [hist, atuais] = await Promise.all([
-        lerTudoPaginado(() => {
-            let q = sb.from('historico')
-                .select('id,municipio_id,indicador_id,valor_novo_num,valor_novo_texto,valor_novo_exibicao,valor_anterior_num,valor_anterior_texto,valor_anterior_exibicao,variacao_pct,fonte_nome,fonte_url,data_referencia,status,motivo,criado_em')
-                .in('municipio_id', ids).in('status', ['publicado', 'aprovado']);
+        lerTudoPaginado(opcoes => {
+            let q = filtrarCidadesExp(sb.from('historico')
+                .select('id,municipio_id,indicador_id,valor_novo_num,valor_novo_texto,valor_novo_exibicao,valor_anterior_num,valor_anterior_texto,valor_anterior_exibicao,variacao_pct,fonte_nome,fonte_url,data_referencia,status,motivo,criado_em', opcoes), recorte)
+                .in('status', ['publicado', 'aprovado']);
             if (inicio) q = q.gte('criado_em', inicio);
             if (fim) q = q.lt('criado_em', fim);
             return q.order('criado_em').order('id');
-        }),
-        lerTudoPaginado(() => sb.from('valores')
-            .select('municipio_id,indicador_id,valor_num,valor_texto,valor_exibicao,fonte_nome,fonte_url,data_referencia,coletado_em,atualizado_em')
-            .in('municipio_id', ids).eq('status', 'publicado')
-            .order('municipio_id').order('indicador_id'))
+        }, avisar('h')),
+        lerTudoPaginado(opcoes => filtrarCidadesExp(sb.from('valores')
+            .select('municipio_id,indicador_id,valor_num,valor_texto,valor_exibicao,fonte_nome,fonte_url,data_referencia,coletado_em,atualizado_em', opcoes), recorte)
+            .eq('status', 'publicado')
+            .order('municipio_id').order('indicador_id'), avisar('v'))
     ]);
 
     const pontos = new Map();               // "mun|ind|dia" → ponto (o mais recente do dia)
@@ -296,12 +349,17 @@ function estilizarCabecalhoColunasExp(linha, corPorColuna) {
     });
 }
 
-async function gerarPlanilhaExp(cidades, pontos, de, ate) {
+// rotuloCidades: texto do cabeçalho ("Jundiaí/SP, Campinas/SP" ou "todas as cidades de SP").
+// Arquivo grande (Brasil inteiro): sem bordas e cores célula a célula, senão o navegador
+// leva minutos e o arquivo fica enorme; números, datas, cabeçalho e filtro continuam.
+async function gerarPlanilhaExp(cidades, pontos, de, ate, rotuloCidades, aoProgresso) {
+    const leve = pontos.length > 20000;
+    const respirar = () => new Promise(r => setTimeout(r, 0));   // deixa a tela atualizar o progresso
     const porId = new Map(cidades.map((c, i) => [c.id, { ...c, ordem: i }]));
     const dias = [...new Set(pontos.map(p => p.dia))].sort();
     const periodo = de || ate ? `de ${de ? diaBr(de) : 'início'} até ${ate ? diaBr(ate) : 'hoje'}` : 'todas as atualizações';
     const geradoEm = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-    const nomesCidades = cidades.map(c => `${c.nome}/${c.uf}`).join(', ');
+    const nomesCidades = rotuloCidades || cidades.map(c => `${c.nome}/${c.uf}`).join(', ');
 
     const wb = new ExcelJS.Workbook();
     wb.creator = 'CompareCidades';
@@ -327,11 +385,17 @@ async function gerarPlanilhaExp(cidades, pontos, de, ate) {
     }
     const ordenadas = [...linhas.values()].sort((a, b) => a.cidade.ordem - b.cidade.ordem || a.ind.ordem - b.ind.ordem);
     const colDia = new Map(dias.map((d, i) => [d, fixas.length + 1 + i]));
-    let cidadeAnterior = null, zebra = false;
+    let cidadeAnterior = null, zebra = false, n = 0;
     for (const l of ordenadas) {
+        if (++n % 5000 === 0) { aoProgresso?.(`Montando planilha… ${Math.round(n / ordenadas.length * 50)}%`); await respirar(); }
         if (l.cidade.id !== cidadeAnterior) { zebra = !zebra; cidadeAnterior = l.cidade.id; }
         const row = ws.addRow([l.cidade.nome, l.cidade.uf, l.ind.subbloco, l.ind.nome, l.ind.unidade || '']);
-        for (const [dia, valor] of Object.entries(l.valores)) row.getCell(colDia.get(dia)).value = valor;
+        for (const [dia, valor] of Object.entries(l.valores)) {
+            const cel = row.getCell(colDia.get(dia));
+            cel.value = valor;
+            if (leve && typeof valor === 'number') cel.numFmt = formatoNumeroExp(l.ind, valor);
+        }
+        if (leve) continue;
         for (let c = 1; c <= nCols; c++) {
             const cel = row.getCell(c);
             cel.border = expBorda;
@@ -362,7 +426,9 @@ async function gerarPlanilhaExp(cidades, pontos, de, ate) {
     estilizarCabecalhoColunasExp(wd.addRow(colsD), () => EXP_COR.indigo);
     const detalhes = [...pontos].sort((a, b) =>
         porId.get(a.mun).ordem - porId.get(b.mun).ordem || a.ind.ordem - b.ind.ordem || Date.parse(a.quando) - Date.parse(b.quando));
+    n = 0;
     for (const p of detalhes) {
+        if (++n % 5000 === 0) { aoProgresso?.(`Montando planilha… ${50 + Math.round(n / detalhes.length * 50)}%`); await respirar(); }
         const c = porId.get(p.mun);
         const row = wd.addRow([
             c.nome, c.uf, p.ind.bloco, p.ind.subbloco, p.ind.nome, p.ind.unidade || '',
@@ -370,13 +436,13 @@ async function gerarPlanilhaExp(cidades, pontos, de, ate) {
             p.referencia ? new Date(`${p.referencia}T00:00:00Z`) : '', p.fonte,
             p.url ? { text: 'abrir', hyperlink: p.url } : '', p.origem
         ]);
-        row.eachCell({ includeEmpty: true }, (cel, n) => { cel.border = expBorda; cel.font = { size: 10 }; });
+        if (!leve) row.eachCell({ includeEmpty: true }, cel => { cel.border = expBorda; cel.font = { size: 10 }; });
         row.getCell(7).numFmt = 'dd/mm/yyyy hh:mm';
         row.getCell(11).numFmt = 'dd/mm/yyyy';
         if (typeof p.valor === 'number') row.getCell(8).numFmt = formatoNumeroExp(p.ind, p.valor);
         if (typeof p.anterior === 'number') row.getCell(9).numFmt = formatoNumeroExp(p.ind, p.anterior);
         if (typeof p.variacao === 'number') row.getCell(10).numFmt = '+0.0%;-0.0%;0.0%';
-        if (p.url) row.getCell(13).font = { size: 10, color: { argb: 'FF2563EB' }, underline: true };
+        if (p.url && !leve) row.getCell(13).font = { size: 10, color: { argb: 'FF2563EB' }, underline: true };
     }
     wd.columns.forEach((col, i) => { col.width = [22, 6, 16, 20, 40, 10, 17, 16, 16, 10, 14, 30, 10, 22][i] || 14; });
     wd.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4, column: colsD.length } };
@@ -387,24 +453,47 @@ async function gerarPlanilhaExp(cidades, pontos, de, ate) {
 async function exportarHistoricoExcel() {
     const de = document.getElementById('filtroExportDe').value;
     const ate = document.getElementById('filtroExportAte').value;
-    if (!expCidades.length) return mostrarErroExp('Escolha pelo menos uma cidade.');
+    const todas = document.getElementById('expTodas').checked;
+    const ufTodas = document.getElementById('expUf').value;
+    if (!todas && !expCidades.length) return mostrarErroExp('Escolha pelo menos uma cidade (ou marque "Todas as cidades").');
     if (de && ate && de > ate) return mostrarErroExp('A data inicial é depois da data final.');
 
     const botao = document.getElementById('btnExportarHistorico');
     const textoBotao = botao.innerHTML;
+    const progresso = texto => { botao.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${escaparHtml(texto)}`; };
     botao.disabled = true;
-    botao.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Gerando…';
+    progresso('Gerando…');
     document.getElementById('exportFeedback').classList.add('hidden');
     document.getElementById('exportErro').classList.add('hidden');
     try {
-        const cidades = [...expCidades];
-        const [pontos] = await Promise.all([montarPontosExp(cidades, de, ate), carregarExcelJS()]);
-        if (!pontos.length) return mostrarErroExp('Nenhuma atualização dessas cidades no período escolhido.');
+        const uf = estado.estados.find(e => e.sigla === ufTodas);
+        const recorte = !todas ? { ids: expCidades.map(c => c.id) } : uf ? { estadoId: uf.id } : {};
+        const lendo = (lidas, total) => progresso(total ? `Lendo dados… ${Math.min(99, Math.round(lidas / total * 100))}%` : `Lendo dados… ${lidas.toLocaleString('pt-BR')} linhas`);
+        const [pontos] = await Promise.all([montarPontosExp(recorte, de, ate, lendo), carregarExcelJS()]);
+        if (!pontos.length) return mostrarErroExp(todas ? 'Nenhuma atualização no período escolhido.' : 'Nenhuma atualização dessas cidades no período escolhido.');
 
-        const { wb, linhas, dias } = await gerarPlanilhaExp(cidades, pontos, de, ate);
+        // cidades: as escolhidas (na ordem escolhida) ou, em "todas", as que têm dados (por UF e nome)
+        let cidades = [...expCidades];
+        if (todas) {
+            const ids = new Set(pontos.map(p => p.mun));
+            const siglaPorId = new Map(estado.estados.map(e => [e.id, e.sigla]));
+            const muns = await lerTudoPaginado(opcoes => {
+                let q = sb.from('municipios').select('id,nome,estado_id', opcoes);
+                if (uf) q = q.eq('estado_id', uf.id);
+                return q.order('id');
+            });
+            cidades = muns.filter(m => ids.has(m.id))
+                .map(m => ({ id: m.id, nome: m.nome, uf: siglaPorId.get(m.estado_id) || '' }))
+                .sort((a, b) => a.uf.localeCompare(b.uf) || a.nome.localeCompare(b.nome, 'pt-BR'));
+        }
+        const rotulo = todas ? `todas as cidades ${uf ? 'de ' + uf.sigla : 'do Brasil'} com dados (${cidades.length.toLocaleString('pt-BR')})` : null;
+
+        progresso('Montando planilha…');
+        const { wb, linhas, dias } = await gerarPlanilhaExp(cidades, pontos, de, ate, rotulo, progresso);
+        progresso('Salvando arquivo…');
         const buffer = await wb.xlsx.writeBuffer();
         const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        const base = cidades.length === 1 ? cidades[0].nome : `${cidades.length}_cidades`;
+        const base = todas ? `todas_cidades_${uf ? uf.sigla : 'Brasil'}` : cidades.length === 1 ? cidades[0].nome : `${cidades.length}_cidades`;
         const nome = `Historico_${base}${de ? '_de_' + de : ''}${ate ? '_ate_' + ate : ''}`
             .normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9_-]+/g, '_') + '.xlsx';
         const a = document.createElement('a');
@@ -414,7 +503,7 @@ async function exportarHistoricoExcel() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-        mostrarOkExp(`Arquivo gerado: ${linhas} linhas, ${dias} ${dias === 1 ? 'data' : 'datas'} de atualização.`);
+        mostrarOkExp(`Arquivo gerado: ${todas ? cidades.length.toLocaleString('pt-BR') + ' cidades, ' : ''}${linhas.toLocaleString('pt-BR')} linhas, ${dias} ${dias === 1 ? 'data' : 'datas'} de atualização.`);
     } catch (e) {
         mostrarErroExp('Não foi possível gerar o arquivo: ' + e.message);
     } finally {

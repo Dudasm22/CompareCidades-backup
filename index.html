@@ -409,8 +409,15 @@
                     <!-- Cidades -->
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
                         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                            <p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i class="fa-solid fa-city text-indigo-400"></i> Cidades <span class="font-normal text-slate-400">(até 30)</span></p>
-                            <div class="flex gap-2">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <p class="text-xs font-bold text-slate-600 flex items-center gap-1.5"><i class="fa-solid fa-city text-indigo-400"></i> Cidades <span id="expLimiteTxt" class="font-normal text-slate-400">(até 30)</span></p>
+                                <label class="flex items-center gap-2 cursor-pointer select-none text-xs font-bold text-slate-600" title="Exportar todas as cidades do Brasil ou de uma UF">
+                                    <input id="expTodas" type="checkbox" class="sr-only" onchange="alternarTodasExp()">
+                                    <span class="chave-banner" aria-hidden="true"></span>
+                                    Todas as cidades
+                                </label>
+                            </div>
+                            <div id="expBotoesEscolha" class="flex gap-2">
                                 <button type="button" onclick="usarCidadesDaTelaExp()" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-white cursor-pointer"><i class="fa-solid fa-display mr-1"></i> Usar as cidades da tela</button>
                                 <button type="button" onclick="limparCidadesExp()" class="text-[11px] font-bold px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-500 hover:bg-white cursor-pointer">Limpar</button>
                             </div>
@@ -419,7 +426,8 @@
                             <select id="expUf" onchange="aoMudarUfExp()" title="Estado (opcional)" class="border border-slate-300 rounded-lg px-2 py-2 bg-white font-bold">
                                 <option value="">UF</option>
                             </select>
-                            <div class="relative flex-1">
+                            <p id="expTodasInfo" class="hidden flex-1 self-center text-slate-500"></p>
+                            <div id="expBuscaBox" class="relative flex-1">
                                 <input id="expCidadeBusca" type="text" autocomplete="off" spellcheck="false" placeholder="Digite o nome da cidade e escolha na lista…" oninput="aoDigitarCidadeExp()" onkeydown="aoTeclaCidadeExp(event)" onblur="setTimeout(fecharSugestoesExp, 150)" class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-400">
                                 <ul id="expSugestoes" class="hidden absolute left-0 top-full mt-1 w-full max-h-60 overflow-y-auto bg-white text-slate-800 rounded-lg shadow-xl border border-slate-200 z-20"></ul>
                             </div>
