@@ -92,7 +92,7 @@ const ORIGEM: Record<string, string> = { pesquisa: 'sob_demanda', agendada: 'age
 type ItemFila = { fila_id: number; municipio_id: number; grupo_id: number; motivo: string };
 
 export type ResumoFila = {
-  status: 'desligada' | 'limite_mensal' | 'sem_preco' | 'fila_vazia' | 'ok' | 'erro';
+  status: 'desligada' | 'sem_provedor' | 'limite_mensal' | 'sem_preco' | 'fila_vazia' | 'ok' | 'erro';
   mensagem?: string;
   execucoes: { execucao_id: number; grupo_id: number; status: string; cidades: number; custo_usd: number; buscas: number }[];
 };
@@ -107,6 +107,8 @@ export async function processarFila(deps: DepsNucleo): Promise<ResumoFila> {
 
   const op = opcoesColeta(cfg);
   const { busca, modelo } = cfg.coleta_ia;
+  // provedor ainda não escolhido no painel: não pega nada da fila
+  if (!busca || !modelo) return { ...resumo, status: 'sem_provedor', mensagem: 'escolha a busca e o modelo no cartão Provedor de IA' };
   const semPreco = precoFaltando(cfg.precos, busca, modelo);
   if (semPreco) return { ...resumo, status: 'sem_preco', mensagem: semPreco };
   if (cfg.gasto_mes_usd >= op.limiteMensal)

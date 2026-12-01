@@ -28,8 +28,6 @@ on conflict (chave) do nothing;
 
 update public.configuracoes c
    set valor = '{
-     "busca": "claude_web_search",
-     "modelo": "claude-haiku-5-5",
      "max_buscas_por_cidade": 10,
      "max_buscas_por_tema": 3,
      "resultados_por_busca": 6,

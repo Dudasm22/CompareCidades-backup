@@ -259,6 +259,15 @@ test('processarFila: coleta desligada não pega a fila', async () => {
   assert.equal(de(chamadas, 'coleta_pegar_lote').length, 0);
 });
 
+test('processarFila: provedor não escolhido não pega a fila', async () => {
+  for (const coleta_ia of [{ busca: null, modelo: null }, { busca: 'serper', modelo: null }]) {
+    const { banco, chamadas } = bancoFalso({ coleta_ia });
+    const r = await processarFila({ banco, criarEstrategia: () => { throw new Error('não deveria criar'); } });
+    assert.equal(r.status, 'sem_provedor');
+    assert.equal(de(chamadas, 'coleta_pegar_lote').length, 0);
+  }
+});
+
 test('processarFila: sem preço do modelo não roda; limite do mês não roda', async () => {
   const a = bancoFalso({ coleta_ia: { busca: 'claude_web_search', modelo: 'claude-opus-5-5' } });
   assert.equal((await processarFila({ banco: a.banco, criarEstrategia: () => estrategiaFalsa({ buscas: 1, tokens_entrada: 0, tokens_saida: 0 }).e })).status, 'sem_preco');

@@ -85,7 +85,9 @@ function renderizarEstadoColeta() {
     const el = document.getElementById('iaEstadoColeta');
     const p = _coleta.painel;
     el.className = 'font-bold mt-2 block ' + (_coleta.ativa ? 'text-emerald-600' : 'text-amber-600');
+    const semProvedor = !(_coleta.cfg.busca && _coleta.cfg.modelo);
     el.innerHTML = (_coleta.ativa ? '● Coleta com IA LIGADA' : '● Coleta com IA DESLIGADA — o site mostra "em breve" e nada é coletado')
+        + (semProvedor ? '<span class="block font-normal text-amber-700 mt-1">Provedor de IA ainda não escolhido (cartão Provedor de IA).</span>' : '')
         + `<span class="block font-normal text-slate-500 mt-1">Fila: ${p.fila?.pendentes ?? 0} pendente(s), ${p.fila?.processando ?? 0} em andamento, ${p.fila?.erros_7d ?? 0} erro(s) em 7 dias · gasto no mês ${usd(p.gasto_mes_usd)} de ${usd(_coleta.cfg.limite_gasto_mensal_usd)}</span>`;
     document.getElementById('iaCusto30').innerText = usd((p.custo_30d || []).reduce((s, x) => s + Number(x.custo_usd || 0), 0));
 }
@@ -95,6 +97,7 @@ function renderizarEstadoColeta() {
 // ---------------------------------------------------------------------
 function renderizarProvedor() {
     const { cfg, precos, ativa, painel } = _coleta;
+    const escolhido = !!(cfg.busca && cfg.modelo);   // busca e modelo são escolha do admin (começam vazios)
     const modelos = Object.keys(precos.modelos || {});
     if (cfg.modelo && !modelos.includes(cfg.modelo)) modelos.push(cfg.modelo);
     const linhaBusca = (k) => {
@@ -116,14 +119,14 @@ function renderizarProvedor() {
     document.getElementById('cartaoProvedor').innerHTML = `
         <h4 class="font-black text-slate-900 text-sm mb-3 flex items-center gap-2"><i class="fa-solid fa-microchip text-indigo-500"></i> Provedor de IA</h4>
         <label class="flex items-center justify-between gap-3 p-3 rounded-lg mb-3 ${ativa ? 'bg-emerald-50 border border-emerald-200' : 'bg-amber-50 border border-amber-200'}">
-            <span><b class="text-slate-800">Coleta com IA ${ativa ? 'ligada' : 'desligada'}</b><span class="block text-[10px] text-slate-500">Desligada: nada é coletado e o site mostra "em breve".</span></span>
-            <input type="checkbox" ${ativa ? 'checked' : ''} onchange="alternarColetaIa(this.checked, this)" class="w-5 h-5 cursor-pointer">
+            <span><b class="text-slate-800">Coleta com IA ${ativa ? 'ligada' : 'desligada'}</b><span class="block text-[10px] text-slate-500">${escolhido || ativa ? 'Desligada: nada é coletado e o site mostra "em breve".' : '<b class="text-amber-700">Escolha a busca e o modelo abaixo e salve para poder ligar.</b>'}</span></span>
+            <input type="checkbox" ${ativa ? 'checked' : ''} ${!escolhido && !ativa ? 'disabled title="Escolha a busca e o modelo primeiro"' : ''} onchange="alternarColetaIa(this.checked, this)" class="w-5 h-5 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40">
         </label>
         <div class="grid grid-cols-2 gap-3">
             <div class="col-span-2"><label class="font-bold text-slate-600 block mb-1">Busca</label>
-                <select id="iaBusca" class="${CLS_INPUT} bg-white">${BUSCAS_IA.map(b => `<option value="${b.v}" ${b.v === cfg.busca ? 'selected' : ''} ${b.off ? 'disabled' : ''}>${escaparHtml(b.t)}</option>`).join('')}</select></div>
+                <select id="iaBusca" class="${CLS_INPUT} bg-white"><option value="" ${!cfg.busca ? 'selected' : ''}>— escolha a busca —</option>${BUSCAS_IA.map(b => `<option value="${b.v}" ${b.v === cfg.busca ? 'selected' : ''} ${b.off ? 'disabled' : ''}>${escaparHtml(b.t)}</option>`).join('')}</select></div>
             <div class="col-span-2"><label class="font-bold text-slate-600 block mb-1">Modelo que lê e extrai</label>
-                <select id="iaModelo" class="${CLS_INPUT} bg-white">${modelos.map(m => `<option value="${escaparHtml(m)}" ${m === cfg.modelo ? 'selected' : ''}>${escaparHtml(m)}</option>`).join('')}</select>
+                <select id="iaModelo" class="${CLS_INPUT} bg-white"><option value="" ${!cfg.modelo ? 'selected' : ''}>— escolha o modelo —</option>${modelos.map(m => `<option value="${escaparHtml(m)}" ${m === cfg.modelo ? 'selected' : ''}>${escaparHtml(m)}</option>`).join('')}</select>
                 <p class="text-[10px] text-slate-400 mt-1">Para outro modelo, adicione o preço dele na tabela abaixo.</p></div>
             <div><label class="font-bold text-slate-600 block mb-1">Máx. buscas por cidade</label><input id="iaMaxCidade" value="${cfg.max_buscas_por_cidade ?? 10}" class="${CLS_INPUT}"></div>
             <div><label class="font-bold text-slate-600 block mb-1">Máx. buscas por tema</label><input id="iaMaxTema" value="${cfg.max_buscas_por_tema ?? 3}" class="${CLS_INPUT}"></div>
@@ -165,8 +168,10 @@ async function salvarProvedor() {
     try {
         const busca = document.getElementById('iaBusca').value;
         const modelo = document.getElementById('iaModelo').value;
+        if (!busca !== !modelo) throw new Error('escolha a busca e o modelo (os dois)');
+        if (!busca && _coleta.ativa) throw new Error('desligue a coleta antes de tirar o provedor');
         const regra = BUSCAS_IA.find(b => b.v === busca);
-        if (regra?.modelo && !modelo.startsWith(regra.modelo)) throw new Error(`${regra.t} precisa de um modelo ${regra.modelo}*`);
+        if (busca && regra?.modelo && !modelo.startsWith(regra.modelo)) throw new Error(`${regra.t} precisa de um modelo ${regra.modelo}*`);
         const campos = { max_buscas_por_cidade: numCampo('iaMaxCidade'), max_buscas_por_tema: numCampo('iaMaxTema'),
             itens_por_execucao: numCampo('iaLote'), limite_gasto_mensal_usd: numCampo('iaLimiteMes'),
             confianca_minima: numCampo('iaConfMin'), tempo_max_execucao_s: numCampo('iaTempoMax') };
@@ -185,16 +190,20 @@ async function salvarProvedor() {
             if (!isFinite(v) || v < 0 || el.value === '') throw new Error(`preço inválido: ${k}`);
             (precos.modelos[k] = precos.modelos[k] || {})[el.dataset.campo] = v;
         });
-        if (!precos.modelos[modelo]) throw new Error(`cadastre o preço do modelo ${modelo}`);
+        if (modelo && !precos.modelos[modelo]) throw new Error(`cadastre o preço do modelo ${modelo}`);
 
-        await salvarConfiguracao('coleta_ia', { busca, modelo, ...campos });
+        await salvarConfiguracao('coleta_ia', { busca: busca || null, modelo: modelo || null, ...campos });
         await salvarConfiguracao('precos_ia', precos, true);
         await carregarColetaAdmin();
-        msgColeta('iaMsgProvedor', 'Salvo — vale na próxima rodada.', true);
+        msgColeta('iaMsgProvedor', busca ? 'Salvo — vale na próxima rodada.' : 'Salvo. Escolha a busca e o modelo para poder ligar a coleta.', true);
     } catch (e) { msgColeta('iaMsgProvedor', 'Não salvou: ' + e.message, false); }
 }
 
 async function alternarColetaIa(ligar, caixa) {
+    if (ligar && !(_coleta.cfg.busca && _coleta.cfg.modelo)) {
+        caixa.checked = false;
+        return msgColeta('iaMsgProvedor', 'Escolha a busca e o modelo e clique em Salvar antes de ligar a coleta.', false);
+    }
     const aviso = ligar
         ? 'Ligar a coleta com IA?\n\nA partir de agora as pesquisas no site e a rotina diária vão chamar a IA (com custo), dentro dos limites de gasto configurados.'
         : 'Desligar a coleta com IA? Nada mais será coletado e o site volta a mostrar "em breve" nos campos vazios.';
@@ -374,7 +383,7 @@ async function dispararColetaAgora(idMsg = 'iaMsgColeta') {
     try {
         const { data, error } = await sb.functions.invoke('coletar', { body: { modo: 'fila' } });
         if (error) throw new Error(error.message);
-        const textos = { desligada: 'A coleta com IA está desligada (ligue no cartão Provedor de IA).', fila_vazia: 'A fila está vazia.',
+        const textos = { desligada: 'A coleta com IA está desligada (ligue no cartão Provedor de IA).', fila_vazia: 'A fila está vazia.', sem_provedor: 'Escolha a busca e o modelo no cartão Provedor de IA antes de rodar a coleta.',
                          limite_mensal: 'Limite de gasto do mês atingido.', sem_preco: 'Falta preço: ' + (data.mensagem || ''), erro: 'Erro: ' + (data.mensagem || '') };
         const exec = (data.execucoes || []).map(x => `grupo ${x.grupo_id}: ${x.status}, ${x.cidades} cidade(s), ${x.buscas} busca(s), ${usd(x.custo_usd, 4)}`).join(' · ');
         texto = textos[data.status] || ('Rodada concluída. ' + exec + ' — a fila continua sozinha a cada minuto.');
